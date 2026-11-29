@@ -135,7 +135,7 @@ $mutations = [
     ['module.php', "\$this->LogMessage(BWACHText::t('Sending email failed: %s', \$this->lastMailError), KL_WARNING);", "", 'Ursache nicht im Meldungslog'],
     ['module.php', "\$this->UpdateFormField('NotifyStatus', 'caption', \$out);", "", 'Testmeldung frischt die Statuszeile nicht auf'],
     // --- 0.4.0: Zelltypen, Prognose, Einkauf, Statistik
-    ['BWACHZelle.php', 'if ($v > $top * 1.12 || $v < $low * 0.6) {', 'if (false) {', 'Spannung, die nicht zum Zelltyp passt, wird umgerechnet'],
+    ['BWACHZelle.php', 'if ($v > max($top * 1.12, $top + 0.25) || $v < $low * 0.6) {', 'if (false) {', 'Spannung, die nicht zum Zelltyp passt, wird umgerechnet'],
     ['BWACHZelle.php', "\$volt / \$cells", "\$volt", 'Zellenzahl wird ignoriert'],
     ['BWACHPrognose.php', 'if ($n < self::FORECAST_MIN_POINTS || $span < self::FORECAST_MIN_SPAN) {', 'if ($n < 2) {', 'Prognose schon mit 2 Punkten'],
     ['BWACHPrognose.php', '$span < self::FORECAST_MIN_SPAN', '$span < 0', 'Prognose ohne Mindestzeitraum'],
