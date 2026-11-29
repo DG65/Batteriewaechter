@@ -191,7 +191,9 @@ final class BWACHZelle
         $v     = $volt / $cells;
         $top   = $curve[0][0];
         $low   = $curve[count($curve) - 1][0];
-        if ($v > $top * 1.12 || $v < $low * 0.6) {
+        // Obergrenze: 12 % über „voll“, mindestens aber 0,25 V je Zelle (frische Alkalizellen messen bis ~1,7 V,
+        // Forum 144608/153: HomeMatic 2× AA = 3,4 V nach dem Wechsel)
+        if ($v > max($top * 1.12, $top + 0.25) || $v < $low * 0.6) {
             return null;   // passt nicht zum Zelltyp (oder Messfehler)
         }
         if ($v >= $top) {

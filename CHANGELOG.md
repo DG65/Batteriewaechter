@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.20.11] - 2026-11-29
+
+### Fixed
+- **Frische Alkalizellen als „passt nicht zum Zelltyp“ gewertet** (Forum: HomeMatic-Temperaturmodul mit 2× AA meldet nach dem Wechsel 3,4 V): Seit 0.20.8 gilt 1,5 V je Zelle als voll, dadurch lag die Obergrenze nur noch bei 1,68 V je Zelle. Die Obergrenze liegt jetzt mindestens 0,25 V je Zelle über „voll“ (Alkali: 1,75 V). 3,4 V an 2× AA ergeben 100 %; ein falscher Zelltyp (z. B. 3,4 V an einer CR2032) wird weiterhin erkannt.
+
 ## [0.20.10] - 2026-11-27
 
 ### Fixed

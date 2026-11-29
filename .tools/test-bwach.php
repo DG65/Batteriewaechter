@@ -1645,6 +1645,8 @@ check('Frische Alkali-AA (1,6 V) = 100 %, leere (1,0 V) = 0 %', BWACHZelle::perc
 check('Kurve interpoliert zwischen Stützpunkten (1,35 V Alkali = 67,5 %)', BWACHZelle::percentFromVoltage('aa_alkali', 1, 1.35) === 67.5);
 check('Alkali im Betrieb (Forum 144608/148): 2× AAA neu bei 3,0 V = 100 %, 1,45 V je Zelle = 90 %, 2,9 V = 90 %', BWACHZelle::percentFromVoltage('aaa_alkali', 2, 3.0) === 100.0 && BWACHZelle::percentFromVoltage('aa_alkali', 1, 1.45) === 90.0 && BWACHZelle::percentFromVoltage('aaa_alkali', 2, 2.9) === 90.0);
 check('Mehrere Zellen in Reihe: 3× AA bei 4,35 V = 1,45 V je Zelle = 90 %, bei 4,71 V = 100 %', BWACHZelle::percentFromVoltage('aa_alkali', 3, 4.35) === 90.0 && BWACHZelle::percentFromVoltage('aa_alkali', 3, 4.71) === 100.0);
+check('Frische Alkali-Zellen (Forum 144608/153): 2× AA bei 3,4 V (1,7 V je Zelle) = 100 %, 1,76 V je Zelle passt nicht mehr, 3,0 V an einer einzelnen Alkalizelle passt nicht', BWACHZelle::percentFromVoltage('aa_alkali', 2, 3.4) === 100.0 && BWACHZelle::percentFromVoltage('aa_alkali', 1, 1.76) === null && BWACHZelle::percentFromVoltage('aa_alkali', 1, 3.0) === null);
+check('CR2032 bei 3,4 V passt nicht (Obergrenze 3,36 V)', BWACHZelle::percentFromVoltage('cr2032', 1, 3.4) === null);
 check('3× AA bei 3,9 V (1,3 V je Zelle) = 55 %', BWACHZelle::percentFromVoltage('aa_alkali', 3, 3.9) === 55.0);
 check('CR2032: 3,0 V = 100 %, 2,7 V = 40 %, 2,0 V = 0 %', BWACHZelle::percentFromVoltage('cr2032', 1, 3.0) === 100.0 && BWACHZelle::percentFromVoltage('cr2032', 1, 2.7) === 40.0 && BWACHZelle::percentFromVoltage('cr2032', 1, 2.0) === 0.0);
 check('Li-Ion: 4,2 V = 100 %, 3,7 V = 35 %', BWACHZelle::percentFromVoltage('liion', 1, 4.2) === 100.0 && BWACHZelle::percentFromVoltage('liion', 1, 3.7) === 35.0);
