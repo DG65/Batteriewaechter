@@ -310,7 +310,7 @@
     "🙈 Hidden": "🙈 Ausgeblendet",
     "Position": "Position",
     "↩️ Reset to default": "↩️ Auf Standard zurücksetzen",
-    "ℹ️ Reset to default. To save, click \"Apply\" below.": "ℹ️ Auf Standard gesetzt. Zum Speichern unten „Übernehmen“ klicken.",
+    "ℹ️ Reset to default. The form shows the default layout now.": "ℹ️ Auf Standard gesetzt. Das Formular zeigt jetzt den Standardaufbau.",
     "Group: \"Standard\" or \"Event sensor\". Window contacts and smoke detectors only report on events, so the monitor waits longer before \"radio silence\" for them (currently %s instead of %s days).": "Gruppe: „Standard“ oder „Ereignismelder“. Fenster- und Rauchmelder melden nur bei Ereignissen, deshalb wartet der Wächter bei ihnen länger mit „Funkstille“ (jetzt %s statt %s Tage).",
     "Critical: for devices where an empty battery hurts. The monitor warns earlier (low from %s %% instead of %s %%), sorts the device further up and reminds more often (every %s instead of %s days)%s. If percentage and \"low\" hint contradict each other, the worse statement counts.": "Kritisch: für Geräte, bei denen eine leere Batterie weh tut. Der Wächter warnt früher (schwach ab %s %% statt %s %%), sortiert das Gerät weiter oben und erinnert öfter (alle %s statt %s Tage)%s. Bei einem Widerspruch zwischen Prozentwert und Hinweis „schwach“ zählt die schlechtere Aussage.",
     "; quiet hours do not apply to them": "; die Ruhezeit gilt dafür nicht",

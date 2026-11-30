@@ -108,6 +108,8 @@ class IPSModule
     public function ReadAttributeInteger(string $n): int { return $this->attrs[$n]; }
     public function ReadAttributeBoolean(string $n): bool { return $this->attrs[$n]; }
     public function WriteAttributeString(string $n, string $v): void { $this->attrs[$n] = $v; }
+    public int $reloads = 0;
+    public function ReloadForm(): void { $this->reloads++; }
     public function WriteAttributeInteger(string $n, int $v): void { $this->attrs[$n] = $v; }
     public function WriteAttributeBoolean(string $n, bool $v): void { $this->attrs[$n] = $v; }
     public function SetStatus(int $s): void { $this->status = $s; }
@@ -1004,9 +1006,11 @@ $rN = $flagRow($m, 'notify'); $rF = $flagRow($m, 'forecast');
 check('Kontrollkästchen: bei mehreren Haken gilt Ausgeblendet vor Zugeklappt vor Aufgeklappt, die Liste zeigt nur den geltenden', $rN['Hidden'] === true && $rN['Closed'] === false && $rN['Opened'] === false && $rF['Closed'] === true && $rF['Opened'] === false);
 $m->props['FormLayout'] = json_encode([['Key' => 'notify', 'Open' => 'closed', 'Pos' => 3]]);
 check('Frühere Einstellung (Auswahlliste „Open“) wird weiter gelesen', $flagRow($m, 'notify')['Closed'] === true);
-$m->fieldUpdates = []; $m->ResetFormLayout();
-$resetVals = null; foreach ($m->fieldUpdates as $u) { if ($u[0] === 'FormLayout') { $resetVals = json_decode($u[2], true); } }
-check('Zurücksetzen: alle Haken leer', $resetVals !== null && count($resetVals) === 9 && count(array_filter($resetVals, function ($r) { return $r['Opened'] || $r['Closed'] || $r['Hidden']; })) === 0);
+$m->fieldUpdates = []; $r0 = $m->reloads; $m->ResetFormLayout();
+check('Zurücksetzen: keine Liste per UpdateFormField, Formular wird neu geladen', count(array_filter($m->fieldUpdates, function ($u) { return $u[0] === 'FormLayout'; })) === 0 && $m->reloads === $r0 + 1);
+check('Zurücksetzen: gespeicherter Aufbau gilt nicht mehr, Standard wird gezeigt', $flagRow($m, 'notify')['Closed'] === false && $capsOf($m) === $std);
+$m->props['FormLayout'] = json_encode([['Key' => 'notify', 'Open' => 'closed', 'Pos' => 3], ['Key' => 'ack', 'Open' => 'std', 'Pos' => 4]]);
+check('Zurücksetzen: ein danach übernommener Aufbau gilt wieder', $flagRow($m, 'notify')['Closed'] === true);
 $m->props['FormLayout'] = '[]';
 check('Formular-Aufbau: ohne Einstellung gilt die Standardreihenfolge', $capsOf($m) === $std);
 $m->props['FormLayout'] = 'kaputt';
@@ -1022,7 +1026,7 @@ check('Formular-Aufbau: Position unter 1 wird auf 1 begrenzt (bei Gleichstand gi
 $m->props['FormLayout'] = '[]';
 $m->fieldUpdates = [];
 $r = $m->ResetFormLayout();
-check('Auf Standard zurücksetzen füllt die Liste neu', strpos($r, 'Übernehmen') !== false && count(array_filter($m->fieldUpdates, function ($u) { return $u[0] === 'FormLayout' && $u[1] === 'values'; })) === 1);
+check('Auf Standard zurücksetzen: Rückmeldung ohne „Übernehmen“, keine Liste per values', strpos($r, 'Standardaufbau') !== false && count(array_filter($m->fieldUpdates, function ($u) { return $u[0] === 'FormLayout'; })) === 0);
 check('Formular-Aufbau: Liste hat eine gespeicherte Schlüsselspalte', strpos(json_encode(json_decode($m->GetConfigurationForm(), true), JSON_UNESCAPED_UNICODE), '"name":"Key","width":"0px","visible":false,"add":"","save":true') !== false);
 
 $mS = freshModule(['NotificationsActive' => false]);

@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.20.12] - 2026-11-30
+
+### Fixed
+- **„Auf Standard zurücksetzen“ im Formularaufbau** schrieb die Liste per `UpdateFormField` ins offene Formular. Unter Symcon 9.1 speichert die Konsole so gesetzte Listen nicht zuverlässig (im Verbund mit Datenverlust belegt). Jetzt bleibt die gespeicherte Einstellung unangetastet, der Batteriewächter merkt sich nur, dass sie nicht mehr gilt, und lädt das Formular neu. Ein danach übernommener eigener Aufbau gilt wieder. „Übernehmen“ ist für das Zurücksetzen nicht mehr nötig.
+
 ## [0.20.11] - 2026-11-29
 
 ### Fixed

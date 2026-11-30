@@ -144,6 +144,7 @@ class Batteriewaechter extends IPSModule
         $this->RegisterAttributeInteger('LastDiscoveryTs', 0);
         $this->RegisterAttributeInteger('LastCheckTs', 0);
         $this->RegisterAttributeString('SeenNews', '');
+        $this->RegisterAttributeString('FormLayoutResetOf', '');   // md5 des gespeicherten Aufbaus, der nach „Auf Standard“ nicht mehr gilt
         $this->RegisterAttributeBoolean('PurposeIntroGone', false);
         $this->RegisterAttributeBoolean('ForumHintGone', false);   // bis 0.11.3: nur noch aus Kompatibilität angelegt
         $this->RegisterAttributeString('ForumHintSeen', '');
@@ -3955,7 +3956,13 @@ class Batteriewaechter extends IPSModule
      */
     private function formLayout(array $keys): array
     {
-        $saved = json_decode((string)$this->ReadPropertyString('FormLayout'), true);
+        $raw = (string)$this->ReadPropertyString('FormLayout');
+        // „Auf Standard“: die Property gehört dem Nutzer und bleibt unangetastet; ein Attribut merkt sich, welcher gespeicherte
+        // Stand nicht mehr gilt. Übernimmt der Nutzer später einen neuen Aufbau, passt der Hash nicht mehr (SUITE.md Assistent Regel 3).
+        if ($this->ReadAttributeString('FormLayoutResetOf') === md5($raw)) {
+            $raw = '[]';
+        }
+        $saved = json_decode($raw, true);
         $by = [];
         foreach (is_array($saved) ? $saved : [] as $row) {
             if (is_array($row) && isset($row['Key'])) {
@@ -4022,27 +4029,16 @@ class Batteriewaechter extends IPSModule
         ];
     }
 
-    /** Setzt Aufklapp-Zustand und Reihenfolge der Fachpanels im offenen Formular auf den Standard (gilt nach „Übernehmen“). */
+    /**
+     * Setzt Aufklapp-Zustand und Reihenfolge der Fachpanels auf den Standard. Keine Liste per UpdateFormField (die Konsole
+     * speichert sie nicht zuverlässig, SUITE.md Assistent Regel 3) und kein IPS_SetProperty: der gespeicherte Stand wird
+     * per Hash im Attribut als ungültig markiert und das Formular neu geladen.
+     */
     public function ResetFormLayout(): string
     {
-        $keys = ['discovery', 'devices', 'status', 'notify', 'ack', 'forecast', 'threshold', 'rules', 'manual'];
-        $rows = [];
-        foreach ($keys as $i => $k) {
-            $rows[] = ['Key' => $k, 'Panel' => $this->panelCaption($k), 'Opened' => false, 'Closed' => false, 'Hidden' => false, 'Pos' => $i + 1];
-        }
-        $this->UpdateFormField('FormLayout', 'values', json_encode($rows, JSON_UNESCAPED_UNICODE));
-        return BWACHText::t('ℹ️ Reset to default. To save, click "Apply" below.');
-    }
-
-    private function panelCaption(string $key): string
-    {
-        $dr  = $this->deviceRows();
-        $map = [
-            'discovery' => $this->DiscoveryPanel(), 'devices' => $this->DevicesPanel($dr), 'status' => $this->StatusPanel(),
-            'notify' => $this->NotifyPanel(), 'ack' => $this->AckPanel(), 'forecast' => $this->ForecastPanel(),
-            'threshold' => $this->ThresholdPanel(), 'rules' => $this->RulesPanel($dr), 'manual' => $this->ManualPanel(),
-        ];
-        return (string)($map[$key]['caption'] ?? $key);
+        $this->WriteAttributeString('FormLayoutResetOf', md5((string)$this->ReadPropertyString('FormLayout')));
+        $this->ReloadForm();
+        return BWACHText::t('ℹ️ Reset to default. The form shows the default layout now.');
     }
 
     public function GetConfigurationForm()

@@ -512,6 +512,8 @@ $mutations = [
     ['module.php', "\$this->UpdateFormField('CheckStatus', 'caption', \$line);", '', 'Zustandszeile wird nicht aufgefrischt'],
     ['module.php', "\$this->UpdateFormField('DiscoveryStatus', 'caption', \$line);", '', 'Kopfzeile wird nicht aufgefrischt'],
     ['module.php', "\$this->WriteAttributeString('SeenNews', \$this->installedVersion());", '', '„Verstanden“ speichert nichts'],
+    ['module.php', "if (\$this->ReadAttributeString('FormLayoutResetOf') === md5(\$raw)) {", "if (false) {", 'Zurücksetzen wirkt nicht'],
+    ['module.php', "if (\$this->ReadAttributeString('FormLayoutResetOf') === md5(\$raw)) {", "if (\$this->ReadAttributeString('FormLayoutResetOf') !== '') {", 'Zurücksetzen gilt auch für später übernommenen Aufbau'],
 ];
 
 $tmpBase = sys_get_temp_dir() . '/bwach-mut-' . getmypid();
