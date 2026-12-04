@@ -3,6 +3,12 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.20.13] - 2026-12-04
+
+### Fixed
+- **Dieselbe Batteriemeldung kam alle paar Minuten erneut** (live gesehen an zwei Matter-Thermostaten mit 13 % und 23 %, bis zum Push-Limit): Das Flag „Batterie schwach“ flackerte bei gleich niedrigem Prozentwert. Jedes Zurücksetzen des Flags galt als Batteriewechsel und löschte die Meldesperre des Geräts. Jetzt gilt ein zurückgesetztes Flag nur dann als Wechsel, wenn der Prozentwert dabei um mindestens den eingestellten Sprung steigt; Geräte ohne Prozentwert erkennen den Wechsel weiter am Flag.
+- **Wiederholungssperre:** Dieselbe Meldung eines Geräts geht höchstens einmal am Tag hinaus, auch wenn der Befund zwischendurch verschwindet. Eine Verschlechterung (z. B. von „schwach“ auf „leer“) wird weiterhin sofort gemeldet. Eine nicht zugestellte Meldung zählt dabei nicht.
+
 ## [0.20.12] - 2026-11-30
 
 ### Fixed

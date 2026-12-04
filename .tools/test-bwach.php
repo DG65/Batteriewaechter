@@ -657,6 +657,18 @@ $D = 86400;
 $P0 = ['remDays' => 7, 'critRemDays' => 2, 'escHours' => 24, 'clearHours' => 24, 'quiet' => false, 'ignoreQuiet' => true];
 $cur = function (array $items) { $o = []; foreach ($items as $k => [$pr, $crit]) { $o[$k] = ['probs' => $pr, 'critical' => $crit]; } return $o; };
 
+// Wiederholungssperre (live 04.12.2026): Befund verschwindet samt Zustand und kommt wieder → höchstens einmal am Tag
+$rb = BWACHMeldung::decide([], $cur(['x' => [['schwach'], false]]), $base, $P0);
+check('Sperre: erste Meldung geht raus und wird gemerkt', $rb['events']['neu'] === ['x'] && isset($rb['recent']['x']));
+$rb2 = BWACHMeldung::decide([], $cur(['x' => [['schwach'], false]]), $base + 600, $P0 + ['recent' => $rb['recent']]);
+check('Sperre: dieselbe Meldung 10 min später (Zustand gelöscht) geht nicht nochmal raus', $rb2['events']['neu'] === [] && $rb2['state']['x']['notified'] === $base);
+$rb3 = BWACHMeldung::decide([], $cur(['x' => [['schwach'], false]]), $base + 86399, $P0 + ['recent' => $rb['recent']]);
+$rb4 = BWACHMeldung::decide([], $cur(['x' => [['schwach'], false]]), $base + 86400, $P0 + ['recent' => $rb['recent']]);
+check('Sperre: gilt bis knapp einen Tag, danach wieder Meldung', $rb3['events']['neu'] === [] && $rb4['events']['neu'] === ['x']);
+$rb5 = BWACHMeldung::decide([], $cur(['x' => [['leer'], false]]), $base + 600, $P0 + ['recent' => $rb['recent']]);
+check('Sperre: Verschlechterung schwach → leer wird sofort gemeldet', $rb5['events']['neu'] === ['x']);
+$rb6 = BWACHMeldung::decide([], $cur(['y' => [['schwach'], false]]), $base + 600, $P0 + ['recent' => $rb['recent']]);
+check('Sperre: gilt nur für dasselbe Gerät', $rb6['events']['neu'] === ['y']);
 $r = BWACHMeldung::decide([], $cur(['a' => [['leer'], false]]), $base, $P0);
 check('Erster Befund → eine „neu“-Meldung', $r['events']['neu'] === ['a'] && $r['events']['erinnerung'] === []);
 $s = $r['state'];
@@ -727,6 +739,10 @@ check('Befunde: leer / schwach / still, Datenqualität löst nichts aus', BWACHM
 check('Wechsel: 15 % → 100 % erkannt', BWACHMeldung::detectReplacement(['p' => 15.0, 'f' => null], ['p' => 100.0, 'f' => null], 25) !== null);
 check('Wechsel: Sprung genau 25 Punkte erkannt, 24 nicht', BWACHMeldung::detectReplacement(['p' => 40.0, 'f' => null], ['p' => 65.0, 'f' => null], 25) !== null && BWACHMeldung::detectReplacement(['p' => 40.0, 'f' => null], ['p' => 64.0, 'f' => null], 25) === null);
 check('Wechsel: Flag „schwach“ → „ok“ erkannt', BWACHMeldung::detectReplacement(['p' => null, 'f' => true], ['p' => null, 'f' => false], 25) !== null);
+check('Wechsel: Flag „schwach“ → „ok“ bei gleich niedrigem Prozentwert ist kein Wechsel', BWACHMeldung::detectReplacement(['p' => 13.0, 'f' => true], ['p' => 13.0, 'f' => false], 25) === null);
+check('Wechsel: Flag zurück mit Anstieg genau Schwelle zählt, eins darunter nicht', BWACHMeldung::detectReplacement(['p' => 13.0, 'f' => true], ['p' => 38.0, 'f' => false], 25) !== null && BWACHMeldung::detectReplacement(['p' => 13.0, 'f' => true], ['p' => 37.0, 'f' => false], 25) === null);
+check('Wechsel: Flag zurück ohne früheren Prozentwert zählt weiter', BWACHMeldung::detectReplacement(['p' => null, 'f' => true], ['p' => 13.0, 'f' => false], 25) !== null);
+check('Wechsel: Flag bleibt „schwach“ (ohne Prozentwert) ist kein Wechsel', BWACHMeldung::detectReplacement(['p' => null, 'f' => true], ['p' => null, 'f' => true], 25) === null);
 $wx = function (int $mode, array $p, array $c) { $m = freshModule(['ReplaceDetect' => $mode]); $m->Search(); $m->Check(); $before = count(json_decode($m->GetValue('Diary'), true) ?: []); $ls = json_decode($m->GetValue('LastSeen'), true) ?: []; $k = array_key_first($ls); $ls[$k]['p'] = $p['p']; $ls[$k]['f'] = $p['f']; $m->SetValue('LastSeen', json_encode($ls)); return [$m, $k, $before]; };
 check('Wechselerkennung: Standard ist „Prozentsprung und Flag“', (function () { $m = freshModule(); return $m->ReadPropertyInteger('ReplaceDetect') === 2; })());
 check('Wechselerkennung „aus“: auch ein großer Prozentsprung trägt nichts ins Tagebuch ein', (function () { $m = freshModule(['ReplaceDetect' => 0]); $m->Search(); $m->Check(); $ls = json_decode($m->GetValue('LastSeen'), true) ?: []; foreach ($ls as $k => $v) { if (($v['p'] ?? null) !== null) { $ls[$k]['p'] = 1.0; } } $m->SetValue('LastSeen', json_encode($ls)); $GLOBALS['CLOCK'] += 60; $m->Check(); return count(array_filter(json_decode($m->GetValue('Diary'), true) ?: [], function ($e) { return $e['type'] === 'erkannt'; })) === 0; })());
@@ -748,7 +764,7 @@ check('Vorbereiten speichert nichts selbst (keine Selbstpersistenz): Eigenschaft
 $wdev = function (array $props, callable $pick) { $m = freshModule($props); $m->Search(); $m->Check(); $ls = json_decode($m->GetValue('LastSeen'), true) ?: []; $keys = []; foreach ($ls as $k => $v) { if (($v['f'] ?? null) === false && strpos((string)$k, '-') === false) { $keys[] = (string)$k; } } return [$m, $keys]; };
 $flagKeys = $wdev([], function () {})[1];
 check('Wechselerkennung je Gerät: Testwelt hat mindestens zwei Geräte mit Flag', count($flagKeys) >= 2, json_encode($flagKeys));
-$flagRun = function (array $props) use ($flagKeys) { $m = freshModule($props); $m->Search(); $m->Check(); $ls = json_decode($m->GetValue('LastSeen'), true) ?: []; foreach ($flagKeys as $k) { $ls[$k]['f'] = true; } $m->SetValue('LastSeen', json_encode($ls)); $GLOBALS['CLOCK'] += 60; $m->Check(); return array_values(array_unique(array_map(function ($e) { return (string)$e['key']; }, array_filter(json_decode($m->GetValue('Diary'), true) ?: [], function ($e) { return $e['type'] === 'erkannt'; })))); };
+$flagRun = function (array $props) use ($flagKeys) { $m = freshModule($props); $m->Search(); $m->Check(); $ls = json_decode($m->GetValue('LastSeen'), true) ?: []; foreach ($flagKeys as $k) { $ls[$k]['f'] = true; $ls[$k]['p'] = null; } $m->SetValue('LastSeen', json_encode($ls)); $GLOBALS['CLOCK'] += 60; $m->Check(); return array_values(array_unique(array_map(function ($e) { return (string)$e['key']; }, array_filter(json_decode($m->GetValue('Diary'), true) ?: [], function ($e) { return $e['type'] === 'erkannt'; })))); };
 $k0 = $flagKeys[0];
 $d1 = $flagRun(['DeviceSettings' => json_encode([['Instance' => (int)$k0, 'Group' => 'standard', 'Critical' => false, 'IgnoreAge' => false, 'Excluded' => false, 'Detect' => 1]])]);
 check('Wechselerkennung je Gerät: „nur Prozentsprung“ an einem Gerät übergeht dort das Flag, die anderen behalten es', !in_array($k0, $d1, true) && in_array($flagKeys[1], $d1, true), json_encode($d1));
@@ -847,12 +863,17 @@ check('Eskalation nach 24 h über den Eskalationsweg: E-Mail an beide Adressen',
 check('Eskalations-Mail: Betreff „Unbeachtet“, Text als HTML maskiert', strpos($mails[0][2], 'Unbeachtet') !== false && strpos($mails[0][3], 'Rauchmelder Heizung') !== false && strpos($mails[0][3], '<html><body>') === 0);
 $GLOBALS['SENT'] = []; shiftWorld(3600); $m->Check();
 check('Eskalation nur einmal', sentTo('mailex') === []);
+$mr = freshModule(['NotificationsActive' => true, 'DeviceSettings' => $crit]);
+$firstSent = count($GLOBALS['SENT']);
+$GLOBALS['SENT'] = []; $mr->SetValue('NotifyState', '{}'); shiftWorld(600); $mr->Check();
+check('Meldezustand gelöscht (z. B. durch erkannten Wechsel): dieselbe Meldung kommt nicht am selben Tag erneut', $firstSent > 0 && $GLOBALS['SENT'] === [], $firstSent . ' ' . json_encode($GLOBALS['SENT']));
 
 // Wochenbericht, dessen Zustellung scheitert, wird nachgeholt
 $mw = freshModule(['NotificationsActive' => true, 'DeviceSettings' => $crit]);
 clock('2026-10-12 08:05'); $GLOBALS['SENT'] = []; $GLOBALS['SEND_OK'] = false; $mw->Check();
 $GLOBALS['SEND_OK'] = true; $GLOBALS['SENT'] = []; $mw->Check();
 check('Nach fehlgeschlagener Zustellung ruht der Wächter: der nächste Lauf versucht es nicht sofort erneut', $GLOBALS['SENT'] === []);
+check('Nicht zugestellte Meldung zählt nicht für die Wiederholungssperre', empty((json_decode($mw->GetValue('Meta'), true) ?: [])['recent'] ?? []), $mw->GetValue('Meta'));
 shiftWorld(31 * 60); $mw->Check();
 check('Wochenbericht schlägt fehl → nach der Pause erneut versucht und zugestellt', count(array_filter($GLOBALS['SENT'], function ($s) { return $s[0] === 'visu' && strpos($s[2], 'Wochenbericht') !== false; })) === 4);
 
@@ -1340,7 +1361,10 @@ check('Weitere Prüfung erzeugt keinen zweiten Eintrag', count(json_decode($m->G
 // Flag-Wechsel (Sensor Vorrat: Flag schwach → ok)
 $GLOBALS['OBJ'][1042]['var']['value'] = true; $m->Check();
 $GLOBALS['OBJ'][1042]['var']['value'] = false; $m->Check();
-check('„schwach“-Flag zurückgesetzt ergibt einen Wechsel', count(json_decode($m->GetValue('Diary'), true)) === 2);
+check('Flackerndes „schwach“-Flag bei unverändertem Prozentwert ist kein Wechsel (live 04.12.2026)', count(json_decode($m->GetValue('Diary'), true)) === 1);
+$GLOBALS['OBJ'][1042]['var']['value'] = true; $GLOBALS['OBJ'][1041]['var']['value'] = 10; $m->Check();
+$GLOBALS['OBJ'][1042]['var']['value'] = false; $GLOBALS['OBJ'][1041]['var']['value'] = 100; $m->Check();
+check('„schwach“-Flag zurückgesetzt und Prozentwert steigt: ein Wechsel', count(json_decode($m->GetValue('Diary'), true)) === 2);
 
 // Versteckte Zustandsvariablen
 $hidden = [];

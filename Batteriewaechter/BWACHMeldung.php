@@ -38,6 +38,9 @@ final class BWACHMeldung
 
     public const DIARY_CAP = 500;
 
+    /** Dieselbe Erstmeldung eines Geräts höchstens einmal in diesem Zeitraum, auch wenn der Befund zwischendurch weg war. */
+    public const REPEAT_BLOCK_SEC = 86400;
+
     /** Befunde eines Geräts, die eine Meldung auslösen (Datenqualität kommt nur in den Wochenbericht). */
     public static function problems(array $r): array
     {
@@ -92,6 +95,12 @@ final class BWACHMeldung
         $quietNow   = (bool)($p['quiet'] ?? false);
         $ignoreQuiet = (bool)($p['ignoreQuiet'] ?? true);
         $confirmSec  = max(0, (int)($p['confirmSec'] ?? 0));
+        $recent      = [];
+        foreach ((array)($p['recent'] ?? []) as $k => $r) {
+            if (is_array($r) && $now - (int)($r['t'] ?? 0) < self::REPEAT_BLOCK_SEC) {
+                $recent[(string)$k] = ['t' => (int)$r['t'], 'probs' => array_values((array)($r['probs'] ?? []))];
+            }
+        }
 
         foreach ($current as $key => $c) {
             $key  = (string)$key;
@@ -117,8 +126,15 @@ final class BWACHMeldung
                 if ($s['notified'] === 0) {
                     // Einzelne Ausreißer: Der Befund muss so lange anliegen; kritische Geräte melden sofort
                     if (!empty($c['critical']) || $now - (int)$s['since'] >= $confirmSec) {
-                        $events['neu'][] = $key;
-                        $s['notified'] = $now;
+                        $r = $recent[$key] ?? null;
+                        if ($r !== null && !array_diff($probs, $r['probs'])) {
+                            // Dieselbe Meldung ging vor weniger als einem Tag schon raus (Befund war kurz weg): nicht wiederholen
+                            $s['notified'] = (int)$r['t'];
+                        } else {
+                            $events['neu'][] = $key;
+                            $s['notified'] = $now;
+                            $recent[$key] = ['t' => $now, 'probs' => $probs];
+                        }
                         $s['cnt'] = 1;
                     }
                 } else {
@@ -149,7 +165,7 @@ final class BWACHMeldung
                 unset($state[$key]);
             }
         }
-        return ['state' => $state, 'events' => $events];
+        return ['state' => $state, 'events' => $events, 'recent' => $recent];
     }
 
     /** Quittieren. Gibt den neuen Zustand zurück; „ausser_betrieb“ wird vom Modul separat geführt. */
@@ -203,6 +219,11 @@ final class BWACHMeldung
             return BWACHText::t('Percentage jumped from %s %% to %s %%', BWACHLogik::num((float)$prev['p']), BWACHLogik::num((float)$cur['p']));
         }
         if ($prev['f'] === true && $cur['f'] === false) {
+            // Mit Prozentwert auf beiden Seiten entscheidet allein der Prozentsprung oben: ein flackerndes Flag bei gleich
+            // niedrigem Wert (live 04.12.2026, Comet Matter 13 %) ist kein Wechsel und löschte sonst jedes Mal die Meldesperre
+            if (!$derived && $prev['p'] !== null && $cur['p'] !== null) {
+                return null;
+            }
             if ($derived && ($cur['p'] === null || $cur['p'] < self::DERIVED_MIN_PERCENT
                 || ($prev['p'] !== null && $cur['p'] - $prev['p'] < self::DERIVED_MIN_JUMP))) {
                 return null; // flackerndes Flag an der Spannungsgrenze, keine neue Batterie

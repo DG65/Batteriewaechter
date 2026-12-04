@@ -513,6 +513,13 @@ $mutations = [
     ['module.php', "\$this->UpdateFormField('DiscoveryStatus', 'caption', \$line);", '', 'Kopfzeile wird nicht aufgefrischt'],
     ['module.php', "\$this->WriteAttributeString('SeenNews', \$this->installedVersion());", '', '„Verstanden“ speichert nichts'],
     ['module.php', "if (\$this->ReadAttributeString('FormLayoutResetOf') === md5(\$raw)) {", "if (false) {", 'Zurücksetzen wirkt nicht'],
+    ['BWACHMeldung.php', "\$recent[\$key] = ['t' => \$now, 'probs' => \$probs];", '', 'Sperre merkt sich nichts'],
+    ['BWACHMeldung.php', "if (!\$derived && \$prev['p'] !== null && \$cur['p'] !== null) {", "if (false) {", 'Flackerndes Flag gilt wieder als Wechsel'],
+    ['BWACHMeldung.php', "if (!\$derived && \$prev['p'] !== null && \$cur['p'] !== null) {", "if (!\$derived && \$cur['p'] !== null) {", 'Flag-Wechsel ohne früheren Prozentwert wird übergangen'],
+    ['BWACHMeldung.php', "if (\$r !== null && !array_diff(\$probs, \$r['probs'])) {", "if (false) {", 'Wiederholungssperre wirkungslos'],
+    ['BWACHMeldung.php', "if (\$r !== null && !array_diff(\$probs, \$r['probs'])) {", "if (\$r !== null) {", 'Sperre verschluckt Verschlechterung'],
+    ['BWACHMeldung.php', "if (is_array(\$r) && \$now - (int)(\$r['t'] ?? 0) < self::REPEAT_BLOCK_SEC) {", "if (is_array(\$r) && \$now - (int)(\$r['t'] ?? 0) <= self::REPEAT_BLOCK_SEC) {", 'Sperre: Tagesgrenze um eins verschoben'],
+    ['module.php', "                        if (isset(\$oldRecent[\$k])) {\n                            \$recent[\$k] = \$oldRecent[\$k];\n                        } else {\n                            unset(\$recent[\$k]);\n                        }", '', 'Nicht zugestellt zählt für die Sperre'],
     ['module.php', "if (\$this->ReadAttributeString('FormLayoutResetOf') === md5(\$raw)) {", "if (\$this->ReadAttributeString('FormLayoutResetOf') !== '') {", 'Zurücksetzen gilt auch für später übernommenen Aufbau'],
 ];
 

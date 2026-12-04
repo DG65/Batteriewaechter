@@ -1591,8 +1591,11 @@ class Batteriewaechter extends IPSModule
             'quiet'       => BWACHMeldung::isQuiet($now, $this->ReadPropertyBoolean('QuietEnabled'), $this->ReadPropertyInteger('QuietFromHour'), $this->ReadPropertyInteger('QuietToHour')),
             'ignoreQuiet' => $this->ReadPropertyBoolean('CriticalIgnoresQuiet'),
             'confirmSec'  => max(0, $this->ReadPropertyInteger('ConfirmMinutes')) * 60,
+            'recent'      => (array)($this->loadJson('Meta')['recent'] ?? []),
         ]);
-        $state = $res['state'];
+        $state  = $res['state'];
+        $recent = $res['recent'];
+        $oldRecent = (array)($this->loadJson('Meta')['recent'] ?? []);
 
         $normal = ['push' => $this->ReadPropertyBoolean('NotifyPush'), 'mail' => $this->ReadPropertyBoolean('NotifyMail')];
         $esc    = ['push' => $this->ReadPropertyBoolean('EscalatePush'), 'mail' => $this->ReadPropertyBoolean('EscalateMail')];
@@ -1620,10 +1623,22 @@ class Batteriewaechter extends IPSModule
                     if ($kind === 'eskalation') {
                         $state[$k]['esc'] = (bool)($old[$k]['esc'] ?? false);
                     }
+                    if ($kind === 'neu') {
+                        // Nicht zugestellt zählt nicht als gemeldet: die Wiederholungssperre gilt erst nach echter Zustellung
+                        if (isset($oldRecent[$k])) {
+                            $recent[$k] = $oldRecent[$k];
+                        } else {
+                            unset($recent[$k]);
+                        }
+                    }
                 }
             }
         }
         $this->saveJson('NotifyState', $state);
+        // Erst hier laden: deliver() schreibt Meta (Fehlversuche) zwischendurch
+        $meta = $this->loadJson('Meta');
+        $meta['recent'] = $recent;
+        $this->saveJson('Meta', $meta);
         $this->sendDigestIfDue($rows, $sum, $now);
     }
 
