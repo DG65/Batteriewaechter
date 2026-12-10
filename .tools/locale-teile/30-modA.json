@@ -84,6 +84,7 @@
     "Device names as replacement: %s (cell type ambiguous, please select under \"Device settings\")": "Gerät nennt als Ersatz: %s (Zelltyp nicht eindeutig, bitte unter „Geräte-Einstellungen“ wählen)",
     "%s — according to the device (\"%s\"), only the form factor: whether alkaline or rechargeable is unknown": "%s — laut Gerät („%s“), nur die Bauform: ob Alkali oder Akku, ist unbekannt",
     "%s — according to the device (\"%s\")": "%s — laut Gerät („%s“)",
+    "%s — suggested by the battery library (Battery Notes), no setting of yours": "%s — Vorschlag aus der Batterie-Bibliothek (Battery Notes), keine eigene Einstellung",
     "Last replacement: %s (%s ago)": "Letzter Wechsel: %s (vor %s)",
     "%s · the previous battery lasted %s": "%s · die Batterie davor hielt %s",
     "%s ago": "vor %s",

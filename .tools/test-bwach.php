@@ -61,6 +61,8 @@ function GetValue($id) { return $GLOBALS['OBJ'][(int)$id]['var']['value']; }
 function IPS_GetObjectIDByIdent(string $ident, int $parent) { foreach ($GLOBALS['OBJ'] as $id => $x) { if ($x['ident'] === $ident && $x['parent'] === $parent) { return $id; } } return false; }
 $GLOBALS['INSTS'] = []; $GLOBALS['SENT'] = []; $GLOBALS['SEND_OK'] = true; $GLOBALS['LOG'] = [];
 $GLOBALS['ZW'] = []; $GLOBALS['ZW_OK'] = true;
+function ZW_GetInformation(int $id): string { return json_encode($GLOBALS['ZWINFO'][$id] ?? []); }
+function IPS_GetConfigurationForm(int $id): string { return $GLOBALS['FORMS'][$id] ?? '{}'; }
 function ZW_RequestStatus(int $id) { $GLOBALS['ZW'][] = $id; return $GLOBALS['ZW_OK']; }
 function MATTER_RequestStatus(int $id) { $GLOBALS['MT'][] = $id; return $GLOBALS['ZW_OK']; }
 function CWIFI_SendAction(int $id, string $action) { $GLOBALS['CW'][] = [$id, $action]; return $GLOBALS['ZW_OK']; }
@@ -2091,6 +2093,24 @@ $GLOBALS['OBJ'][5021]['var']['value'] = 200; $GLOBALS['OBJ'][5022]['var']['value
 $mn->props['DeviceSettings'] = json_encode([['Instance' => 502, 'Group' => 'ereignis', 'Critical' => false, 'IgnoreAge' => false, 'Excluded' => false, 'Cell' => 'aaa_nimh', 'Cells' => 2, 'Poll' => false]]); $mn->ApplyChanges();
 check('Vom Nutzer gewählter Zelltyp hat Vorrang vor der Gerätebeschreibung', strpos(json_decode(end($mn->visUpdates), true)['devices'][0]['cellText'], '2× AAA Akku NiMH') === 0 && strpos(json_decode(end($mn->visUpdates), true)['devices'][0]['cellText'], 'laut Gerät') === false);
 
+// Batterie-Bibliothek (Battery Notes + Z-Wave JS, 0.21.0)
+check('Bibliothek: Vergleichsform ohne Satzzeichen und Groß/Klein', BWACHBibliothek::pairKey('Fibargroup', 'FGMS-001') === BWACHBibliothek::pairKey('FIBARGROUP', 'fgms 001'));
+check('Bibliothek: Z-Wave-Kennung aus Symcon („010F“) = aus Z-Wave JS („0x010f“), kurze Werte aufgefüllt', BWACHBibliothek::zwaveKey('010F', '0800', '1001') === BWACHBibliothek::zwaveKey('0x010f', '0x0800', '0x1001') && BWACHBibliothek::zwaveKey('2', '5', '4') === 'z:0002:0005:0004');
+check('Bibliothek: Modellnummer allein nur mit Buchstabe, Ziffer und ≥ 5 Zeichen', BWACHBibliothek::usableId('S3SN-0U12A') && !BWACHBibliothek::usableId('32773') && !BWACHBibliothek::usableId('ABCDEF') && !BWACHBibliothek::usableId('A1B2') && BWACHBibliothek::usableId('A1B2C'));
+$libD = ['z:010f:0800:1001' => 'cr123a*1', 'm:ikeaofsweden|bilresa' => 'aaa_alkali*2', 'i:s3sn0u12a' => 'aa_alkali*4'];
+check('Bibliothek: erster passender Schlüssel gewinnt, Anzahl gelesen', BWACHBibliothek::lookup(['x', 'i:s3sn0u12a', 'z:010f:0800:1001'], $libD) === ['cell' => 'aa_alkali', 'cells' => 4, 'key' => 'i:s3sn0u12a']);
+check('Bibliothek: kein Schlüssel → kein Treffer', BWACHBibliothek::lookup(['x', 'y'], $libD) === null && BWACHBibliothek::lookup([], $libD) === null);
+$libW = 0; set_error_handler(function () use (&$libW) { $libW++; return true; }); $libN = BWACHBibliothek::lookup(['a'], ['a' => 'cr2032']); restore_error_handler();
+check('Bibliothek: Eintrag ohne Anzahl → 1, ohne PHP-Warnung', $libN === ['cell' => 'cr2032', 'cells' => 1, 'key' => 'a'] && $libW === 0, (string)$libW);
+check('Bibliothek: mitgelieferte Daten kennen Fibaro FGMS-001 (Z-Wave) und Shelly H&T Gen3', (BWACHBibliothek::lookup(['z:010f:0800:1001'])['cell'] ?? '') === 'cr123a' && (BWACHBibliothek::lookup(['i:s3sn0u12a'])['cells'] ?? 0) === 4);
+check('Bibliothek: Bauform gleich (AAA Alkali ~ AAA Akku), AA ≠ AAA', BWACHBibliothek::sameForm('aaa_alkali', 'aaa_nimh') && !BWACHBibliothek::sameForm('aa_alkali', 'aaa_alkali') && BWACHBibliothek::sameForm('cr2032', 'cr2032'));
+$U = BWACHZelle::UNKNOWN; $hit = ['cell' => 'aaa_alkali', 'cells' => 2, 'key' => 'k'];
+check('Vorrang 1: eigene Einstellung schlägt Gerät und Bibliothek, eigene Anzahl bleibt', BWACHBibliothek::merge(['cell' => 'aaa_nimh', 'cells' => 3], $U, 'aaa_alkali', $hit) === ['cell' => 'aaa_nimh', 'cells' => 3, 'src' => '']);
+check('Vorrang 2: Gerät nennt den Typ, Bibliothek liefert die Anzahl bei gleicher Bauform', BWACHBibliothek::merge(['cell' => $U, 'cells' => 1], $U, 'aaa_alkali', $hit) === ['cell' => 'aaa_alkali', 'cells' => 2, 'src' => 'device']);
+check('Vorrang 2: andere Bauform in der Bibliothek → Anzahl nicht übernommen', BWACHBibliothek::merge(['cell' => $U, 'cells' => 1], $U, 'cr2032', $hit) === ['cell' => 'cr2032', 'cells' => 1, 'src' => 'device']);
+check('Vorrang 3: nur Bibliothek → deren Typ und Anzahl', BWACHBibliothek::merge(['cell' => $U, 'cells' => 1], $U, null, $hit) === ['cell' => 'aaa_alkali', 'cells' => 2, 'src' => 'library']);
+check('Nichts bekannt → unbekannt', BWACHBibliothek::merge(['cell' => $U, 'cells' => 1], $U, null, null) === ['cell' => $U, 'cells' => 1, 'src' => '']);
+
 check('Matter-Name: eine Funktionsinstanz → deren Name', BWACHLogik::matterDeviceName('Badfenster Senkrecht Stromversorgung', ['Badfenster Senkrecht']) === 'Badfenster Senkrecht');
 check('Matter-Name: mehrere Funktionsinstanzen → eigener Name ohne „Stromversorgung“', BWACHLogik::matterDeviceName('Anwesenheitssensor Stromversorgung', ['Lichtsensor', 'Anwesenheitssensor']) === 'Anwesenheitssensor');
 check('Matter-Name: mehrere Instanzen und der Name besteht nur aus „Stromversorgung“ → eigener Name bleibt', BWACHLogik::matterDeviceName('Stromversorgung', ['A', 'B']) === 'Stromversorgung');
@@ -3209,6 +3229,29 @@ $warn = 0; set_error_handler(function () use (&$warn) { $warn++; return true; })
 check('Instanzliste des Moduls nennt eine gelöschte Instanz: keine PHP-Warnung (Matter-Knoten still übergangen)', $warn === 0, (string)$warn);
 $GLOBALS['MT'] = []; $GLOBALS['ZW'] = []; $mcp = pollWorld(30, true, 'Matter Composite Device');
 check('Abfrage bei Matter Composite Device: MATTER_RequestStatus an der Instanz', $GLOBALS['MT'] === [301] && $GLOBALS['ZW'] === [], json_encode($GLOBALS['MT']));
+
+// Modul: Z-Wave-Kennung, Shelly-Modellnummer und Matter-Konfigurator
+$GLOBALS['OBJ'] = []; mkinst(12345, 'Batteriewächter', 'Batteriewaechter'); mkcat(910, 'Geräte');
+mkinst(601, 'Bewegungsmelder Flur', 'Z-Wave Module', 910); mkvar(6011, 601, 'BatteryVariable', 'Batterie', 1, 80, $GLOBALS['CLOCK'] - 3600, '~Battery.100');
+$GLOBALS['ZWINFO'] = [601 => ['ManufacturerID' => '010F', 'ProductType' => '0800', 'ProductID' => '1001']];
+mkinst(602, 'Temperatur Bad', 'ShellyDevice', 910); $GLOBALS['OBJ'][602]['config'] = ['ModelID' => 'S3SN-0U12A']; mkvar(6021, 602, 'battery', 'Batterie', 1, 90, $GLOBALS['CLOCK'] - 3600, '~Battery.100');
+mkinst(603, 'Taster', 'Matter Composite Device', 910); $GLOBALS['OBJ'][603]['config'] = ['NodeId' => 31, 'EndpointId' => 0];
+mkvar(6031, 603, 'E0_PowerSource_BatPercentRemaining', 'Batteriestand', 1, 180, $GLOBALS['CLOCK'] - 3600);
+mkvar(6032, 603, 'E0_PowerSource_BatReplacementDescription', 'Ersatz Beschreibung', 3, 'AAA', $GLOBALS['CLOCK'] - 3600);
+mkinst(604, 'Fremdgerät', 'Z-Wave Module', 910); mkvar(6041, 604, 'BatteryVariable', 'Batterie', 1, 70, $GLOBALS['CLOCK'] - 3600, '~Battery.100');
+$GLOBALS['ZWINFO'][604] = ['ManufacturerID' => 'FFFF', 'ProductType' => '0001', 'ProductID' => '0001'];
+$GLOBALS['FORMS'] = [77 => json_encode(['actions' => [['type' => 'Configurator', 'values' => [['Id' => '31', 'VendorName' => 'IKEA of Sweden', 'ProductName' => 'BILRESA dual button', 'instanceID' => 603], ['Id' => '31.1', 'instanceID' => 0]]]]])];
+$GLOBALS['INSTS'] = ['GUID-Matter Composite Device' => [603], '{6740C65A-8DBA-E62B-25CE-52C855225B70}' => [77]];
+$ml = new BWTest(); $ml->Create(); $ml->ApplyChanges();
+$byL = []; foreach (json_decode(end($ml->visUpdates), true)['devices'] as $dv) { $byL[$dv['name']] = $dv['cellText']; }
+check('Modul: Z-Wave über Kennung → CR123A, als Vorschlag der Bibliothek gekennzeichnet', strpos($byL['Bewegungsmelder Flur'] ?? '', 'CR123A') === 0 && strpos($byL['Bewegungsmelder Flur'], 'Batterie-Bibliothek') !== false, json_encode($byL, JSON_UNESCAPED_UNICODE));
+check('Modul: Shelly über ModelID → 4× AA aus der Bibliothek', strpos($byL['Temperatur Bad'] ?? '', '4× AA') === 0 && strpos($byL['Temperatur Bad'], 'Batterie-Bibliothek') !== false, $byL['Temperatur Bad'] ?? '');
+check('Modul: Matter nennt AAA selbst, Anzahl 2 aus dem Konfigurator-Eintrag; Quelle bleibt „laut Gerät“', strpos($byL['Taster'] ?? '', '2× AAA') === 0 && strpos($byL['Taster'], 'laut Gerät') !== false, $byL['Taster'] ?? '');
+check('Modul: unbekannte Z-Wave-Kennung → kein Zelltyp, kein Bibliothekshinweis', strpos($byL['Fremdgerät'] ?? 'x', 'Bibliothek') === false && strpos($byL['Fremdgerät'] ?? 'x', 'CR') === false, $byL['Fremdgerät'] ?? '(fehlt)');
+$ml->props['DeviceSettings'] = json_encode([['Instance' => 601, 'Group' => 'standard', 'Critical' => false, 'IgnoreAge' => false, 'Excluded' => false, 'Cell' => 'rcr123a', 'Cells' => 1, 'Poll' => false]]); $ml->ApplyChanges();
+$byL2 = []; foreach (json_decode(end($ml->visUpdates), true)['devices'] as $dv) { $byL2[$dv['name']] = $dv['cellText']; }
+check('Modul: eigene Einstellung schlägt die Bibliothek (RCR123A statt CR123A, kein Bibliothekshinweis)', strpos($byL2['Bewegungsmelder Flur'] ?? '', 'RCR123A') !== false && strpos($byL2['Bewegungsmelder Flur'], 'Bibliothek') === false, $byL2['Bewegungsmelder Flur'] ?? '');
+$GLOBALS['FORMS'] = []; $GLOBALS['ZWINFO'] = [];
 
 // Sprachprobe (nur mit BWACH_EN=1): Formular, Diagnose, Trockenlauf, Kachel und Tabellen eines frischen Moduls in eine Datei
 if (getenv('BWACH_EN')) {

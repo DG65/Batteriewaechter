@@ -73,6 +73,7 @@
             "%s — according to the device (\"%s\")": "%s — laut Gerät („%s“)",
             "%s — according to the device (\"%s\"), only the form factor: whether alkaline or rechargeable is unknown": "%s — laut Gerät („%s“), nur die Bauform: ob Alkali oder Akku, ist unbekannt",
             "%s — module \"%s\", ident %s": "%s — Modul „%s“, Ident %s",
+            "%s — suggested by the battery library (Battery Notes), no setting of yours": "%s — Vorschlag aus der Batterie-Bibliothek (Battery Notes), keine eigene Einstellung",
             "%s ← %s (type %s, profile %s, detected via %s)": "%s ← %s (Typ %s, Profil %s, erkannt per %s)",
             "%s, ideally by %s": "%s, am besten bis %s",
             "%s: %s": "%s: %s",

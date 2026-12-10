@@ -33,6 +33,8 @@ require_once __DIR__ . '/BWACHText.php';
 require_once __DIR__ . '/BWACHLogik.php';
 require_once __DIR__ . '/BWACHMeldung.php';
 require_once __DIR__ . '/BWACHPrognose.php';
+require_once __DIR__ . '/BWACHBibliothek.php';
+require_once __DIR__ . '/BWACHBibliothekDaten.php';
 
 class Batteriewaechter extends IPSModule
 {
@@ -141,6 +143,7 @@ class Batteriewaechter extends IPSModule
         $this->RegisterPropertyInteger('ReplaceDetect', 2);
 
         $this->RegisterAttributeString('Found', '');
+        $this->RegisterAttributeString('LibHits', '');   // Treffer der Batterie-Bibliothek je Gerät, bei jeder Suche neu
         $this->RegisterAttributeInteger('LastDiscoveryTs', 0);
         $this->RegisterAttributeInteger('LastCheckTs', 0);
         $this->RegisterAttributeString('SeenNews', '');
@@ -256,6 +259,7 @@ class Batteriewaechter extends IPSModule
         $result = BWACHLogik::matterPreferComposite($result, self::MATTER_COMPOSITE);
         $this->adoptMatterKeys([$this->found() ?? [], $raw], $result);
         $this->WriteAttributeString('Found', json_encode($result));
+        $this->WriteAttributeString('LibHits', json_encode($this->libraryHits($result)));
         $this->WriteAttributeInteger('LastDiscoveryTs', $this->now());
         $this->syncMessages($result);
 
@@ -849,6 +853,9 @@ class Batteriewaechter extends IPSModule
         $text = ($row['cells'] > 1 ? $row['cells'] . '× ' : '') . BWACHZelle::label($row['cell']);
         if (!$row['cellAuto']) {
             return $text;
+        }
+        if (($row['cellSrc'] ?? '') === 'library') {
+            return BWACHText::t('%s — suggested by the battery library (Battery Notes), no setting of yours', $text);
         }
         // AA/AAA nennen nur die Bauform, ob Alkali oder Akku, weiß das Gerät nicht
         $form = in_array($row['cell'], ['aa_alkali', 'aaa_alkali', 'c_alkali', 'd_alkali'], true);
@@ -2007,10 +2014,110 @@ class Batteriewaechter extends IPSModule
     }
 
     /** Text der Variable „Ersatz Beschreibung“ (Matter, z. B. „AAA“) einer Instanz, sonst leer. */
+    /** Matter-Konfigurator: dort stehen Hersteller und Produkt der Matter-Geräte. */
+    private const MATTER_CONFIGURATOR_GUID = '{6740C65A-8DBA-E62B-25CE-52C855225B70}';
+
+    /**
+     * Treffer der Batterie-Bibliothek für alle gefundenen Geräte (Schlüssel => ['cell','cells','key']).
+     * Läuft nur bei der Suche, nicht bei jeder Bewertung: der Matter-Konfigurator baut sein Formular dafür auf.
+     */
+    private function libraryHits(array $found): array
+    {
+        $matter = $this->matterProducts();
+        $hits = [];
+        foreach ($found['devices'] ?? [] as $key => $d) {
+            $id = (int)($d['parent'] ?? $key);
+            if (!IPS_InstanceExists($id)) {
+                continue;
+            }
+            $hit = BWACHBibliothek::lookup($this->libraryKeys($id, $matter));
+            if ($hit !== null) {
+                $hits[(string)$key] = $hit;
+            }
+        }
+        return $hits;
+    }
+
+    /** Mögliche Bibliotheksschlüssel einer Instanz, der genaueste zuerst. Nur lesend. */
+    private function libraryKeys(int $id, array $matter): array
+    {
+        $keys = [];
+        $inst = IPS_GetInstance($id);
+        if ((string)($inst['ModuleInfo']['ModuleName'] ?? '') === 'Z-Wave Module' && function_exists('ZW_GetInformation')) {
+            try {
+                $i = json_decode((string)@ZW_GetInformation($id), true);
+            } catch (\Throwable $e) {
+                $i = null;
+            }
+            if (is_array($i) && ($i['ManufacturerID'] ?? '') !== '' && ($i['ProductType'] ?? '') !== '' && ($i['ProductID'] ?? '') !== '') {
+                $keys[] = BWACHBibliothek::zwaveKey((string)$i['ManufacturerID'], (string)$i['ProductType'], (string)$i['ProductID']);
+            }
+        }
+        if (isset($matter[$id])) {
+            $keys[] = BWACHBibliothek::pairKey($matter[$id][0], $matter[$id][1]);
+        }
+        // Instanzen, die Hersteller/Modell in ihrer Konfiguration führen (z. B. Shelly: ModelID)
+        $cfg = $this->foreignConfig($id);
+        if (is_array($cfg)) {
+            $man = '';
+            $models = [];
+            foreach ($cfg as $k => $v) {
+                if (!is_string($v) || $v === '') {
+                    continue;
+                }
+                if (preg_match('/^(manufacturer|vendor)(name)?$/i', (string)$k)) {
+                    $man = $v;
+                } elseif (preg_match('/^(model|modelid|product|productname)$/i', (string)$k)) {
+                    $models[] = $v;
+                }
+            }
+            foreach ($models as $m) {
+                if ($man !== '') {
+                    $keys[] = BWACHBibliothek::pairKey($man, $m);
+                }
+                if (BWACHBibliothek::usableId($m)) {
+                    $keys[] = BWACHBibliothek::idKey($m);
+                }
+            }
+        }
+        return $keys;
+    }
+
+    /**
+     * Hersteller und Produkt der Matter-Geräte aus der Geräteliste des Matter-Konfigurators (instanceID => [Hersteller, Produkt]).
+     * Die Matter-Instanz selbst führt beides nicht. Nur lesend; fehlt der Konfigurator oder ändert sich sein Formular, bleibt die Liste leer.
+     */
+    private function matterProducts(): array
+    {
+        $out = [];
+        foreach (IPS_GetInstanceListByModuleID(self::MATTER_CONFIGURATOR_GUID) as $cfgId) {
+            try {
+                $form = json_decode((string)IPS_GetConfigurationForm($cfgId), true);
+            } catch (\Throwable $e) {
+                continue;
+            }
+            $walk = function ($node) use (&$walk, &$out) {
+                if (!is_array($node)) {
+                    return;
+                }
+                if (isset($node['instanceID'], $node['VendorName'], $node['ProductName']) && (int)$node['instanceID'] > 0
+                    && is_string($node['VendorName']) && is_string($node['ProductName']) && $node['VendorName'] !== '' && $node['ProductName'] !== '') {
+                    $out[(int)$node['instanceID']] = [$node['VendorName'], $node['ProductName']];
+                }
+                foreach ($node as $child) {
+                    $walk($child);
+                }
+            };
+            $walk($form);
+        }
+        return $out;
+    }
+
     private function replacementText(int $inst): string
     {
         foreach (IPS_GetChildrenIDs($inst) as $c) {
-            if ((string)(IPS_GetObject($c)['ObjectIdent'] ?? '') === 'PowerSource_BatReplacementDescription' && IPS_VariableExists($c)) {
+            // Matter Device: „PowerSource_…“; Matter Composite Device (Symcon 9.1): mit Endpunkt davor, „E0_PowerSource_…“
+            if (preg_match('/^(E\d+_)?PowerSource_BatReplacementDescription$/', (string)(IPS_GetObject($c)['ObjectIdent'] ?? '')) === 1 && IPS_VariableExists($c)) {
                 return trim((string)GetValue($c));
             }
         }
@@ -2286,6 +2393,7 @@ class Batteriewaechter extends IPSModule
         $lifeObs  = $this->loadJson('LifeObs');
         $pollSt   = $this->loadJson('Poll');
         $learn    = $this->ReadPropertyBoolean('LearnIntervals');
+        $libHits  = json_decode($this->ReadAttributeString('LibHits'), true) ?: [];
         $rows     = [];
 
         foreach ($found['devices'] as $key => $d) {
@@ -2312,16 +2420,15 @@ class Batteriewaechter extends IPSModule
                     $life = max($life, $this->lifeSign((int)$mb, true, [], (int)($st['reach'] ?? 0)));
                 }
             }
-            // Zelltyp: was der Nutzer gewählt hat; sonst, was das Gerät selbst als Ersatz nennt
+            // Zelltyp: was der Nutzer gewählt hat; sonst, was das Gerät selbst als Ersatz nennt; sonst die Bibliothek
             $cellHint = $isInstance ? $this->replacementText($id) : '';
-            $cellAuto = false;
-            if ($st['cell'] === BWACHZelle::UNKNOWN && $cellHint !== '') {
-                $auto = BWACHZelle::fromDescription($cellHint);
-                if ($auto !== null) {
-                    $st['cell'] = $auto;
-                    $cellAuto   = true;
-                }
-            }
+            $libHit   = $libHits[(string)$key] ?? null;
+            $merged   = BWACHBibliothek::merge(['cell' => $st['cell'], 'cells' => (int)$st['cells']], BWACHZelle::UNKNOWN,
+                $cellHint !== '' ? BWACHZelle::fromDescription($cellHint) : null, is_array($libHit) ? $libHit : null);
+            $st['cell']  = $merged['cell'];
+            $st['cells'] = $merged['cells'];
+            $cellAuto    = $merged['src'] !== '';
+            $cellSrc     = $merged['src'];
 
             $reach = $this->reachState($id, $isInstance, $sibs, $d['members'] ?? [], (int)($st['reach'] ?? 0), !empty($st['reachInv']), $life);
             $defaultStill = ($st['group'] === BWACHLogik::GROUP_EVENT ? $this->ReadPropertyInteger('StillDaysEvent') : $this->ReadPropertyInteger('StillDays')) * 86400;
@@ -2394,7 +2501,7 @@ class Batteriewaechter extends IPSModule
             $rows[] = ['id' => (string)$key, 'name' => $name, 'place' => $place, 'module' => (string)$d['module'], 'r' => $r,
                 'forecast' => $f, 'cell' => $st['cell'], 'cells' => $st['cells'], 'life' => $life, 'inst' => $id, 'poll' => $pollText,
                 'members' => array_values(array_map('intval', $d['members'] ?? [])), 'sigIds' => array_map(function ($list) { return array_values(array_map(function ($s) { return (int)$s['vid']; }, $list)); }, $d['signals']),
-                'cellHint' => $cellHint, 'cellAuto' => $cellAuto, 'sourceList' => $this->sourceList($d['signals']),
+                'cellHint' => $cellHint, 'cellAuto' => $cellAuto, 'cellSrc' => $cellSrc, 'sourceList' => $this->sourceList($d['signals']),
                 'change' => BWACHMeldung::changeInfo($diaryAll, (string)$key),
                 'signal' => $isInstance ? $this->signalInfo($id) : null, 'pollOn' => $st['poll'], 'detect' => (int)($st['detect'] ?? -1)];
         }

@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.21.0] - 2026-12-10
+
+### Added
+- **Batterie-Bibliothek:** Ist kein Zelltyp eingestellt, schlägt der Wächter Typ und Anzahl aus einer mitgelieferten Bibliothek vor (Battery Notes, MIT; Z-Wave-Kennungen über die Gerätedatenbank von Z-Wave JS, MIT). Gesucht wird über die Z-Wave-Kennung (`ZW_GetInformation`), Hersteller und Produkt aus dem Matter-Konfigurator (nur lesend, einmal je Suche) und Modellnummern in der Instanz (z. B. Shelly `ModelID`). Vorrang: eigene Einstellung oder Regel, dann was das Gerät selbst meldet, dann die Bibliothek. Meldet ein Matter-Gerät den Typ selbst, kommt bei gleicher Bauform nur die Anzahl aus der Bibliothek. Der Vorschlag ist in der Kachel gekennzeichnet; die Anzahl fließt in Einkaufsliste und Spannungsumrechnung ein.
+
+### Fixed
+- **Matter Composite Device (Symcon 9.1): Zelltyp vom Gerät wurde nicht gelesen.** Die Ersatz-Beschreibung heißt dort `E0_PowerSource_BatReplacementDescription`; gesucht wurde nur nach dem Namen ohne Endpunkt.
+
 ## [0.20.13] - 2026-12-04
 
 ### Fixed

@@ -23,6 +23,7 @@ The module follows the language of your Symcon (English or German): forms, varia
 
 ## Cell type, forecast, shopping
 
+- **Battery library (new in 0.21):** If no cell type is set for a device, the monitor suggests type and count from a bundled library (Battery Notes, about 2000 device models). A device is found via its Z-Wave ID, via manufacturer and product from the Matter configurator, or via a model number in the instance (e.g. Shelly). A suggestion is marked "suggested by the battery library". Your own setting or group rule always wins; if a Matter device names its type itself, only the count comes from the library. Missing devices can be added to Battery Notes by anyone; the next version of the monitor picks them up.
 - **Stock, preventive replacement, entering past replacements:** Under "Forecast and shopping" you enter the batteries you have at home (the shopping list only shows what is missing) and, for critical devices, a fixed replacement interval in months (smoke detectors: replacement even when the level is still good). Under "Acknowledge and battery log" you add earlier replacements with a date. In the tile, "By location" groups the list, `BWACH_DeviceListCsv` returns the device list as CSV.
 - **Shopping list to go:** In the tile under "Shopping", "Copy" copies the list including the replacement round as text, "Send" sends it via push or email. Optionally you enter a link template with `{Zelltyp}` under "Forecast and shopping" (for example the search page of your retailer); the tile then shows a search link behind each line. Empty by default: no retailer is built in and nothing is sent anywhere.
 - **Groups instead of single entries:** In the "Groups" panel a rule sets cell type, number of cells, event sensor, critical or "Exclude" for all devices matching its pattern (by location/category, system/module or name, several patterns separated by commas). The first matching rule from the top applies; a device's own setting wins as soon as it differs from the default. New devices matching a rule get its values automatically. The "Applies" column in "Device settings" shows the result per device.
@@ -96,3 +97,5 @@ php .tools/check-locale.php      # every translated text is in locale.json
 ## License
 
 PolyForm Noncommercial 1.0.0: free for private and non-commercial use, commercial use only with a separate license. See `LICENSE`.
+
+The battery library comes from Battery Notes (Andrew Jackson) and the Z-Wave JS device database (AlCalzone), both MIT licensed. License texts in `THIRD-PARTY-NOTICES.md`.
