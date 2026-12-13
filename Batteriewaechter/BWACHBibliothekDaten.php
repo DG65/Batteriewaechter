@@ -12,7 +12,7 @@ declare(strict_types=1);
  */
 final class BWACHBibliothekDaten
 {
-    public const STAND = '2026-12-10';
+    public const STAND = '2026-12-13';
 
     public const KEYS = [
         'i:000zd081220' => 'cr2032*1',
@@ -66,6 +66,7 @@ final class BWACHBibliothekDaten
         'i:bvu2wnxz' => 'aa_alkali*2',
         'i:c3007' => 'cr2032*1',
         'i:cct591011as' => 'cr2450*1',
+        'i:cktlsr8656ss5017000' => 'cr2032*1',
         'i:cs201z' => 'aaa_alkali*2',
         'i:ctpr01' => 'cr2450*1',
         'i:czb01' => 'cr2032*1',
@@ -268,6 +269,7 @@ final class BWACHBibliothekDaten
         'i:uk7004240' => 'aa_alkali*2',
         'i:upagmta9' => 'cr2032*1',
         'i:utcevanfrq4gf3ml' => 'aaa_alkali*2',
+        'i:uz05t' => 'aaa_alkali*2',
         'i:vcx01d' => 'aa_alkali*4',
         'i:veszwwal009' => 'cr2450*1',
         'i:vhrcfp2v' => 'cr2032*1',
@@ -902,6 +904,7 @@ final class BWACHBibliothekDaten
         'm:eve|weather' => 'cr2450*1',
         'm:ewelink|000zd081220' => 'cr2032*1',
         'm:ewelink|66666' => 'cr2450*1',
+        'm:ewelink|cktlsr8656ss5017000' => 'cr2032*1',
         'm:ewelink|cktlsr8656ss5017014' => 'cr2032*1',
         'm:ewelink|contactsensor' => 'cr2032*1',
         'm:ewelink|ds01' => 'cr2032*1',
@@ -916,6 +919,7 @@ final class BWACHBibliothekDaten
         'm:ewelink|snzb05' => 'aaa_alkali*1',
         'm:ewelink|th01' => 'cr2450*1',
         'm:ewelink|wb01' => 'cr2450*1',
+        'm:ewelink|wirelessbutton' => 'cr2032*1',
         'm:ewelink|zigbeewatersensor' => 'aaa_alkali*1',
         'm:expresscontrols|ezmotionexpress' => 'aaa_alkali*3',
         'm:fakro|zrh12' => 'aaa_alkali*2',
@@ -1657,6 +1661,8 @@ final class BWACHBibliothekDaten
         'm:shelly|shellyplusht' => 'aa_alkali*4',
         'm:shelly|shellyplussmoke' => 'cr123a*1',
         'm:shelly|snsn0013a' => 'aa_alkali*4',
+        'm:shenzhenforeveryoungtechnology|temperatureandhumiditysensor' => 'aaa_alkali*2',
+        'm:shenzhenforeveryoungtechnology|uz05t' => 'aaa_alkali*2',
         'm:shenzhenheimantechnologycoltd|hs1htz' => 'cr2450*1',
         'm:shenzhenheimantechnologycoltd|hs1saz' => 'cr123a*1',
         'm:shenzhenheimantechnologycoltd|smokedetectorhs1saz' => 'cr123a*1',
@@ -1819,6 +1825,7 @@ final class BWACHBibliothekDaten
         'm:switchbot|wolockpro' => 'aa_alkali*4',
         'm:switchbot|wopresence' => 'aaa_alkali*2',
         'm:switchbot|woremote' => 'cr2450*1',
+        'm:switchbot|wosensorth' => 'aaa_alkali*2',
         'm:switchbot|wothp' => 'aaa_alkali*2',
         'm:switchbot|wothpc' => 'aa_alkali*2',
         'm:sylvania|contactsensora' => 'cr2*1',

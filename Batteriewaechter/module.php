@@ -143,7 +143,8 @@ class Batteriewaechter extends IPSModule
         $this->RegisterPropertyInteger('ReplaceDetect', 2);
 
         $this->RegisterAttributeString('Found', '');
-        $this->RegisterAttributeString('LibHits', '');   // Treffer der Batterie-Bibliothek je Gerät, bei jeder Suche neu
+        $this->RegisterAttributeString('LibHits', '');
+        $this->RegisterAttributeString('PollFail', '');  // Schlüssel => Zeitpunkt der letzten fehlgeschlagenen Abfrage   // Treffer der Batterie-Bibliothek je Gerät, bei jeder Suche neu
         $this->RegisterAttributeInteger('LastDiscoveryTs', 0);
         $this->RegisterAttributeInteger('LastCheckTs', 0);
         $this->RegisterAttributeString('SeenNews', '');
@@ -218,7 +219,21 @@ class Batteriewaechter extends IPSModule
     {
         $interval = max(5, $this->ReadPropertyInteger('CheckIntervalMin'));
         $this->SetTimerInterval('Tick', $interval * 60 * 1000);
-        $this->Search();
+        $this->locked(function () { return $this->searchRun(false); });
+    }
+
+    /** Ein Lauf zur Zeit je Instanz. Läuft schon einer (oder hängt ein Fremdaufruf), beendet sich der neue sofort, statt zu warten. */
+    private function locked(callable $run): string
+    {
+        $name = 'BWACH_Lauf_' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($name, 0)) {
+            return BWACHText::t('ℹ️ A run is still in progress, this one was skipped.');
+        }
+        try {
+            return (string)$run();
+        } finally {
+            IPS_SemaphoreLeave($name);
+        }
     }
 
     // =====================================================================
@@ -230,7 +245,7 @@ class Batteriewaechter extends IPSModule
     {
         $found = $this->found();
         if ($found === null || ($this->now() - $this->ReadAttributeInteger('LastDiscoveryTs')) > self::REDISCOVER_SEC) {
-            $this->Search();
+            $this->locked(function () { return $this->searchRun(false); });
             return;
         }
         $this->Check();
@@ -243,8 +258,17 @@ class Batteriewaechter extends IPSModule
         $this->Check();
     }
 
-    /** Sucht alle Batteriesignale im Objektbaum und bewertet danach. */
+    /** Sucht alle Batteriesignale im Objektbaum und bewertet danach. Von Hand (Knopf, Skript): auch die Batterie-Bibliothek neu abgleichen. */
     public function Search(): string
+    {
+        return $this->locked(function () { return $this->searchRun(true); });
+    }
+
+    /**
+     * Die Suche. Die Bibliothek fragt fremde Module (ZW_GetInformation, Formular des Matter-Konfigurators); das geschieht nur
+     * von Hand oder, solange noch nie abgeglichen wurde, einmal automatisch. Hängt ein fremdes Modul, hängt so kein Takt-Lauf.
+     */
+    private function searchRun(bool $withLibrary): string
     {
         $vars   = $this->collectVariables();
         $result = BWACHLogik::classify($vars, [
@@ -259,13 +283,15 @@ class Batteriewaechter extends IPSModule
         $result = BWACHLogik::matterPreferComposite($result, self::MATTER_COMPOSITE);
         $this->adoptMatterKeys([$this->found() ?? [], $raw], $result);
         $this->WriteAttributeString('Found', json_encode($result));
-        $this->WriteAttributeString('LibHits', json_encode($this->libraryHits($result)));
+        if ($withLibrary || $this->ReadAttributeString('LibHits') === '') {
+            $this->WriteAttributeString('LibHits', json_encode($this->libraryHits($result)));
+        }
         $this->WriteAttributeInteger('LastDiscoveryTs', $this->now());
         $this->syncMessages($result);
 
         $line = $this->discoveryLine($result);
         $this->UpdateFormField('DiscoveryStatus', 'caption', $line);
-        $this->Check();
+        $this->checkRun();
         return $line;
     }
 
@@ -329,6 +355,11 @@ class Batteriewaechter extends IPSModule
     /** Bewertet alle gefundenen Geräte und schreibt Kennzahlen und Tabellen. */
     public function Check(): string
     {
+        return $this->locked(function () { return $this->checkRun(); });
+    }
+
+    private function checkRun(): string
+    {
         $found = $this->found();
         if ($found === null) {
             return BWACHText::t('ℹ️ Not searched yet — first click "Search again now".');
@@ -336,7 +367,7 @@ class Batteriewaechter extends IPSModule
         // Eine gemerkte Instanz ist verschwunden (gelöscht, ersetzt, z. B. Matter Composite ab Symcon 9.1): neu suchen,
         // höchstens alle 10 Minuten, damit eine dauerhaft fehlende Instanz keine Suchschleife auslöst
         if ($this->now() - $this->ReadAttributeInteger('LastDiscoveryTs') > 600 && $this->hasMissingInstance($found)) {
-            return $this->Search();
+            return $this->searchRun(false);
         }
         $rows = $this->evaluateAll($found);
         if ($this->pollDevices($rows, $this->now())) {
@@ -2560,6 +2591,8 @@ class Batteriewaechter extends IPSModule
     {
         $state = $this->loadJson('Poll');
         $s0    = $state;
+        $fails = json_decode($this->ReadAttributeString('PollFail'), true) ?: [];
+        $f0    = $fails;
         $after = $this->ReadPropertyInteger('PollAfterDays') * 86400;
         $every = $this->ReadPropertyInteger('PollEveryDays') * 86400;
         foreach ($rows as $row) {
@@ -2591,23 +2624,40 @@ class Batteriewaechter extends IPSModule
             if (!function_exists($fn) || !IPS_InstanceExists((int)$row['inst'])) {
                 continue;
             }
+            // Nach einem Fehlschlag (Gerät nicht erreichbar, Controller lehnt ab) erst nach der Pause wieder versuchen
+            if (isset($fails[$key]) && $now - (int)$fails[$key] < self::POLL_FAIL_PAUSE) {
+                continue;
+            }
+            // Eine Warnung der fremden Funktion (z. B. Matter „Error::Invalid“) gilt als Fehlschlag, nicht als Eintrag im Meldungslog
+            $warn = '';
+            set_error_handler(function ($no, $str) use (&$warn) {
+                $warn = $warn !== '' ? $warn : trim((string)preg_replace('/\s+/', ' ', strip_tags((string)$str)));
+                return true;
+            });
             try {
                 $ok = (bool)$fn((int)$row['inst'], ...(self::POLL_ARGS[$row['module']] ?? []));
             } catch (\Throwable $e) {
-                $ok = false;
-                $this->LogMessage(BWACHText::t('Query of "%s" failed: %s', $row['name'], $e->getMessage()), KL_WARNING);
+                $ok   = false;
+                $warn = $e->getMessage();
+            } finally {
+                restore_error_handler();
             }
-            if ($ok) {
-                // Ein unbeantworteter Stand bleibt sichtbar, auch wenn erneut angefragt wird
-                $prev = $state[$key] ?? null;
-                $miss = 0;
-                if ($prev !== null && $prev['ans'] !== true) {
-                    $miss = (int)($prev['miss'] ?? 0) ?: ($prev['ans'] === false ? (int)$prev['t'] : 0);
-                }
-                $state[$key] = ['t' => $now, 'ans' => null, 'miss' => $miss, 'why' => $still && !$old ? 'still' : 'alt'];
-            } else {
-                $this->LogMessage(BWACHText::t('Query of "%s" was not accepted.', $row['name']), KL_WARNING);
+            if (!$ok || $warn !== '') {
+                $fails[$key] = $now;
+                $this->LogMessage(($warn !== '' ? BWACHText::t('Query of "%s" failed: %s', $row['name'], $warn) : BWACHText::t('Query of "%s" was not accepted.', $row['name'])) . ' ' . BWACHText::t('Next attempt in 6 hours.'), KL_WARNING);
+                continue;
             }
+            unset($fails[$key]);
+            // Ein unbeantworteter Stand bleibt sichtbar, auch wenn erneut angefragt wird
+            $prev = $state[$key] ?? null;
+            $miss = 0;
+            if ($prev !== null && $prev['ans'] !== true) {
+                $miss = (int)($prev['miss'] ?? 0) ?: ($prev['ans'] === false ? (int)$prev['t'] : 0);
+            }
+            $state[$key] = ['t' => $now, 'ans' => null, 'miss' => $miss, 'why' => $still && !$old ? 'still' : 'alt'];
+        }
+        if ($fails !== $f0) {
+            $this->WriteAttributeString('PollFail', json_encode($fails));
         }
         if ($state !== $s0) {
             $this->saveJson('Poll', $state);
@@ -2615,6 +2665,9 @@ class Batteriewaechter extends IPSModule
         }
         return false;
     }
+
+    /** Pause nach einer fehlgeschlagenen Abfrage je Gerät. */
+    private const POLL_FAIL_PAUSE = 21600;
 
     /**
      * Liest die Signale eines Geräts. Mehrere Variablen derselben Art an einem

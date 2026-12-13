@@ -22,6 +22,7 @@ $src  = $root . '/Batteriewaechter';
 // „ladung“ (die Namenserkennung lässt „Batterieladung“ ohnehin nicht zu) und Wegfall von „$found === null“
 // im Tick (LastDiscoveryTs = 0 löst dieselbe Suche aus).
 // Bewusst NICHT aufgenommen (gleichwertig): Flag-Reset mit Anstieg genau 40 Punkte (≥ → >); der Prozentsprung-Zweig davor meldet den Wechsel schon.
+// Bewusst NICHT aufgenommen (gleichwertig): Wegfall von unset($fails[$key]) nach erfolgreicher Abfrage (die Pause ist dann ohnehin abgelaufen; das Löschen hält nur die Liste klein).
 // Bewusst NICHT aufgenommen (gleichwertig): Wartezeit 0 ohne Prüfung im Suchzweig für UNREACH (die Wartezeit wird danach nochmals geprüft).
 $mutations = [
     ['module.php', "\$mine  = function (string \$k) use (\$Key): bool { return \$k === \$Key || strpos(\$k, \$Key . '-') === 0; };", "\$mine  = function (string \$k) use (\$Key): bool { return true; };", 'Löschen je Gerät trifft alle Geräte'],
@@ -541,6 +542,14 @@ $mutations = [
     ['module.php', "        if ((string)(\$inst['ModuleInfo']['ModuleName'] ?? '') === 'Z-Wave Module' && function_exists('ZW_GetInformation')) {", "        if (false) {", 'Z-Wave-Kennung wird übergangen'],
     ['module.php', "        if ((\$row['cellSrc'] ?? '') === 'library') {", "        if (false) {", 'Bibliotheks-Vorschlag nicht gekennzeichnet'],
     ['module.php', "'/^(E\\d+_)?PowerSource_BatReplacementDescription\$/'", "'/^PowerSource_BatReplacementDescription\$/'", 'Composite: Ersatz-Beschreibung nicht gelesen'],
+    // 0.21.1: Sperre, Abfrage-Pause, Bibliothek nur von Hand
+    ['module.php', "        if (!IPS_SemaphoreEnter(\$name, 0)) {", "        if (false) {", 'Sperre: überlappende Läufe erlaubt'],
+    ['module.php', "        } finally {\n            IPS_SemaphoreLeave(\$name);", "        } finally {", 'Sperre wird nie freigegeben'],
+    ['module.php', "            if (isset(\$fails[\$key]) && \$now - (int)\$fails[\$key] < self::POLL_FAIL_PAUSE) {", "            if (false) {", 'Abfrage: nach Fehlschlag sofort wieder'],
+    ['module.php', "            if (isset(\$fails[\$key]) && \$now - (int)\$fails[\$key] < self::POLL_FAIL_PAUSE) {", "            if (isset(\$fails[\$key]) && \$now - (int)\$fails[\$key] < 3600) {", 'Abfrage: Pause nur 1 Stunde'],
+    ['module.php', "            if (!\$ok || \$warn !== '') {", "            if (!\$ok) {", 'Abfrage: Warnung gilt als Erfolg'],
+    ['module.php', "        if (\$withLibrary || \$this->ReadAttributeString('LibHits') === '') {", "        if (true) {", 'Bibliothek: jeder Takt fragt fremde Module'],
+    ['module.php', "        if (\$withLibrary || \$this->ReadAttributeString('LibHits') === '') {", "        if (\$this->ReadAttributeString('LibHits') === '') {", 'Bibliothek: Suche von Hand gleicht nicht neu ab'],
 ];
 
 $tmpBase = sys_get_temp_dir() . '/bwach-mut-' . getmypid();

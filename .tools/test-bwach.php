@@ -61,10 +61,12 @@ function GetValue($id) { return $GLOBALS['OBJ'][(int)$id]['var']['value']; }
 function IPS_GetObjectIDByIdent(string $ident, int $parent) { foreach ($GLOBALS['OBJ'] as $id => $x) { if ($x['ident'] === $ident && $x['parent'] === $parent) { return $id; } } return false; }
 $GLOBALS['INSTS'] = []; $GLOBALS['SENT'] = []; $GLOBALS['SEND_OK'] = true; $GLOBALS['LOG'] = [];
 $GLOBALS['ZW'] = []; $GLOBALS['ZW_OK'] = true;
-function ZW_GetInformation(int $id): string { return json_encode($GLOBALS['ZWINFO'][$id] ?? []); }
-function IPS_GetConfigurationForm(int $id): string { return $GLOBALS['FORMS'][$id] ?? '{}'; }
+function ZW_GetInformation(int $id): string { $GLOBALS['FOREIGN'][] = 'zw' . $id; return json_encode($GLOBALS['ZWINFO'][$id] ?? []); }
+function IPS_GetConfigurationForm(int $id): string { $GLOBALS['FOREIGN'][] = 'form' . $id; return $GLOBALS['FORMS'][$id] ?? '{}'; }
+function IPS_SemaphoreEnter(string $n, int $ms): bool { if (!empty($GLOBALS['SEMBUSY']) || isset($GLOBALS['SEM'][$n])) { return false; } $GLOBALS['SEM'][$n] = true; return true; }
+function IPS_SemaphoreLeave(string $n): bool { unset($GLOBALS['SEM'][$n]); return true; }
 function ZW_RequestStatus(int $id) { $GLOBALS['ZW'][] = $id; return $GLOBALS['ZW_OK']; }
-function MATTER_RequestStatus(int $id) { $GLOBALS['MT'][] = $id; return $GLOBALS['ZW_OK']; }
+function MATTER_RequestStatus(int $id) { $GLOBALS['MT'][] = $id; if (!empty($GLOBALS['MT_WARN'])) { trigger_error('Error::Invalid { disabled backtrace}', E_USER_WARNING); } return $GLOBALS['ZW_OK']; }
 function CWIFI_SendAction(int $id, string $action) { $GLOBALS['CW'][] = [$id, $action]; return $GLOBALS['ZW_OK']; }
 function IPS_SetHidden(int $id, bool $h): bool { $GLOBALS['OBJ'][$id]['hidden'] = $h; return true; }
 function IPS_GetLinkList(): array { $o = []; foreach ($GLOBALS['OBJ'] as $id => $x) { if ($x['type'] === 6) { $o[] = $id; } } return $o; }
@@ -2876,6 +2878,29 @@ check('Anderes System als Z-Wave: keine Anfrage (nur dort ist die Funktion beleg
 $GLOBALS['LOG'] = [];
 $mg = pollWorld(30, true, 'Z-Wave Module', false); $GLOBALS['ZW_OK'] = true;
 check('Nicht angenommene Anfrage: kein Zustand, Meldungslog nennt es', (json_decode($mg->GetValue('Poll'), true) ?: []) === [] && (bool)array_filter($GLOBALS['LOG'], function ($l) { return strpos($l, 'wurde nicht angenommen') !== false; }));
+$GLOBALS['ZW'] = []; $GLOBALS['ZW_OK'] = false; $mg->Check(); $mg->Check();
+check('Nicht angenommene Anfrage: kein erneuter Versuch bei den nächsten Läufen (6 Stunden Pause)', $GLOBALS['ZW'] === [] && (bool)array_filter($GLOBALS['LOG'], function ($l) { return strpos($l, 'Nächster Versuch in 6 Stunden') !== false; }), json_encode($GLOBALS['ZW']));
+shiftWorld(5 * 3600 + 3500); $mg->Check();
+check('…auch kurz vor Ablauf der 6 Stunden nicht', $GLOBALS['ZW'] === []);
+$GLOBALS['ZW_OK'] = true; shiftWorld(200); $mg->Check();
+check('…nach 6 Stunden wieder ein Versuch; angenommen → Zustand „Antwort offen“', $GLOBALS['ZW'] === [301] && (function ($ps) { return isset($ps['301']) && array_key_exists('ans', $ps['301']) && $ps['301']['ans'] === null; })(json_decode($mg->GetValue('Poll'), true)), $mg->GetValue('Poll'));
+$GLOBALS['ZW'] = []; shiftWorld(8 * 86400); $GLOBALS['OBJ'][3011]['var']['VariableUpdated'] = $GLOBALS['CLOCK'] - 45 * 86400; $mg->Check();
+check('Nach erfolgreicher Anfrage gilt wieder der normale Abstand (keine alte Pause)', $GLOBALS['ZW'] === [301], json_encode($GLOBALS['ZW']));
+$GLOBALS['LOG'] = []; $GLOBALS['MT'] = []; $GLOBALS['MT_WARN'] = true; $pw = 0;
+set_error_handler(function () use (&$pw) { $pw++; return true; }); $mw = pollWorld(30, true, 'Matter Composite Device'); restore_error_handler();
+check('Matter-Abfrage mit Warnung (Error::Invalid): gilt als Fehlschlag, Meldungslog nennt Grund und Pause, keine PHP-Warnung nach außen', $GLOBALS['MT'] === [301] && $pw === 0 && (bool)array_filter($GLOBALS['LOG'], function ($l) { return strpos($l, 'fehlgeschlagen: Error::Invalid') !== false && strpos($l, 'Nächster Versuch in 6 Stunden') !== false; }) && (json_decode($mw->GetValue('Poll'), true) ?: []) === [], json_encode([$GLOBALS['LOG'], $pw]));
+$GLOBALS['MT'] = []; $mw->Check(); $mw->Check();
+check('Matter-Abfrage mit Warnung: kein Versuch bei jedem Lauf (vorher: jede Minute)', $GLOBALS['MT'] === []);
+$GLOBALS['MT_WARN'] = false;
+// Sperre: ein Lauf zur Zeit
+$GLOBALS['SEMBUSY'] = true; $GLOBALS['MT'] = []; shiftWorld(7 * 3600); $before = count($mw->visUpdates);
+$busy = $mw->Check();
+check('Läuft schon ein Durchgang: neuer Lauf endet sofort (keine Bewertung, keine Abfrage)', strpos($busy, 'übersprungen') !== false && count($mw->visUpdates) === $before && $GLOBALS['MT'] === [], $busy);
+check('…auch die Suche von Hand', strpos($mw->Search(), 'übersprungen') !== false);
+$GLOBALS['SEMBUSY'] = false; $mw->Check();
+check('Sperre wieder frei: Lauf findet statt und gibt die Sperre zurück', count($mw->visUpdates) > $before && empty($GLOBALS['SEM']));
+$mw->Search();
+check('Suche ruft die Prüfung innerhalb derselben Sperre (kein Selbst-Aussperren)', strpos($mw->Search(), 'übersprungen') === false && empty($GLOBALS['SEM']));
 
 
 // ===========================================================================
@@ -3251,6 +3276,10 @@ check('Modul: unbekannte Z-Wave-Kennung → kein Zelltyp, kein Bibliothekshinwei
 $ml->props['DeviceSettings'] = json_encode([['Instance' => 601, 'Group' => 'standard', 'Critical' => false, 'IgnoreAge' => false, 'Excluded' => false, 'Cell' => 'rcr123a', 'Cells' => 1, 'Poll' => false]]); $ml->ApplyChanges();
 $byL2 = []; foreach (json_decode(end($ml->visUpdates), true)['devices'] as $dv) { $byL2[$dv['name']] = $dv['cellText']; }
 check('Modul: eigene Einstellung schlägt die Bibliothek (RCR123A statt CR123A, kein Bibliothekshinweis)', strpos($byL2['Bewegungsmelder Flur'] ?? '', 'RCR123A') !== false && strpos($byL2['Bewegungsmelder Flur'], 'Bibliothek') === false, $byL2['Bewegungsmelder Flur'] ?? '');
+$GLOBALS['FOREIGN'] = []; $ml->Tick(); clock('2026-10-20 12:00'); $ml->Tick(); $ml->Check();
+check('Automatische Läufe (Tick, Neusuche) fragen Z-Wave und Matter-Konfigurator nicht, solange schon abgeglichen wurde', $GLOBALS['FOREIGN'] === [], json_encode($GLOBALS['FOREIGN']));
+$ml->Search();
+check('Suche von Hand gleicht die Bibliothek neu ab (Z-Wave und Matter-Konfigurator)', in_array('zw601', $GLOBALS['FOREIGN'], true) && in_array('form77', $GLOBALS['FOREIGN'], true), json_encode($GLOBALS['FOREIGN']));
 $GLOBALS['FORMS'] = []; $GLOBALS['ZWINFO'] = [];
 
 // Sprachprobe (nur mit BWACH_EN=1): Formular, Diagnose, Trockenlauf, Kachel und Tabellen eines frischen Moduls in eine Datei

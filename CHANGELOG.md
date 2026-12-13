@@ -3,6 +3,14 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.21.1] - 2026-12-13
+
+### Fixed
+- **Hängende PHP-Threads auf einer Anlage mit teilweise ausgefallenem Matter-Netz:** Die Statusabfrage (`MATTER_RequestStatus`) an nicht erreichbare Geräte kehrte mit „Error::Invalid“ oder gar nicht zurück. Der Batteriewächter wiederholte sie bei jedem Lauf (etwa jede Minute) und hatte keine Sperre, sodass sich Dutzende hängende Läufe stapelten.
+  - **Ein Lauf zur Zeit:** Prüfung und Suche laufen unter einer Sperre (Semaphore). Läuft schon ein Durchgang, endet ein neuer sofort, statt zu warten.
+  - **Abfrage-Pause:** Eine abgelehnte Abfrage oder eine mit Warnung gilt als Fehlschlag. Danach fragt der Wächter dieses Gerät 6 Stunden nicht mehr und schreibt den Grund ins Meldungslog.
+  - **Batterie-Bibliothek nur von Hand:** Z-Wave (`ZW_GetInformation`) und der Matter-Konfigurator werden nur noch bei „Jetzt neu suchen“ (oder einmal, solange nie abgeglichen wurde) gefragt, nicht mehr bei automatischen Läufen.
+
 ## [0.21.0] - 2026-12-10
 
 ### Added
