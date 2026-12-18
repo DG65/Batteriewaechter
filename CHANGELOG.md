@@ -11,7 +11,7 @@ Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 - **Fragliche Einträge:** Bisher erkannte Wechsel unter 80 % bleiben stehen, sind mit ⚠️ und Grund markiert, zählen nicht mehr für Lebensdauer, Statistik und Prognose und lassen sich mit ✕ entfernen. Eingetragenes bleibt unantastbar.
 - **Webseite durchsichtig:** Die Kachel als Webseite hat standardmäßig keinen eigenen Hintergrund (z. B. in IPSView); ein Schalter gibt ihr für Browser oder Wandtablet ihren Hintergrund zurück.
 
- - 2026-12-18
+## [0.22.0] - 2026-12-18
 
 ### Added
 - **Kachel als Webseite** (z. B. für IPSView oder ein Wandtablet), standardmäßig aus: dieselbe Kachel mit allen Bedienmöglichkeiten unter `/hook/batteriewaechter<InstanzID>`, geschützt mit Benutzername und Passwort (Pflicht). Eintrag im WebHook-Control nur, solange der Schalter an ist; nur die Knöpfe der Kachel sind über die Seite erlaubt.
