@@ -74,6 +74,9 @@ function IPS_GetLink(int $id): array { return ['TargetID' => $GLOBALS['OBJ'][$id
 function IPS_VariableProfileExists(string $p): bool { return isset($GLOBALS['PROFILES'][$p]); }
 function IPS_GetVariableProfile(string $p): array { return $GLOBALS['PROFILES'][$p] ?? []; }
 function IPS_GetInstanceListByModuleID(string $g): array { return $GLOBALS['INSTS'][$g] ?? []; }
+function IPS_GetProperty(int $id, string $n) { return $GLOBALS['WHPROP'][$id][$n] ?? '[]'; }
+function IPS_SetProperty(int $id, string $n, $v): bool { $GLOBALS['WHPROP'][$id][$n] = $v; $GLOBALS['WHSET'][] = $id; return true; }
+function IPS_ApplyChanges(int $id): bool { return true; }
 function IPS_LogMessage(string $s, string $m): bool { $GLOBALS['LOG'][] = "$s: $m"; return true; }
 if (!defined('KL_WARNING')) { define('KL_WARNING', 103); }
 if (!defined('KL_MESSAGE')) { define('KL_MESSAGE', 10206); }
@@ -172,6 +175,7 @@ class BWTest extends Batteriewaechter
     /** Wie die Symcon-Konsole (SUITE.md Store-Punkt 25): caption/label im Formular übersetzt die Konsole selbst. */
     public function GetConfigurationForm(): string { return json_encode(konsoleDe(json_decode(parent::GetConfigurationForm(), true)), JSON_UNESCAPED_UNICODE); }
     protected function now(): int { return $GLOBALS['CLOCK']; }
+    public function hook(): string { set_error_handler(function ($n, $s) { return strpos($s, 'header') !== false || strpos($s, 'response code') !== false; }); ob_start(); try { $this->ProcessHookData(); } finally { restore_error_handler(); } return (string)ob_get_clean(); }
 }
 /** Wie BWTest, aber mit Änderungen für das Panel „Neu“ (in der Auslieferung ist es leer, bis die erste Version veröffentlicht ist). */
 class BWTestNews extends BWTest
@@ -3281,6 +3285,37 @@ check('Automatische Läufe (Tick, Neusuche) fragen Z-Wave und Matter-Konfigurato
 $ml->Search();
 check('Suche von Hand gleicht die Bibliothek neu ab (Z-Wave und Matter-Konfigurator)', in_array('zw601', $GLOBALS['FOREIGN'], true) && in_array('form77', $GLOBALS['FOREIGN'], true), json_encode($GLOBALS['FOREIGN']));
 $GLOBALS['FORMS'] = []; $GLOBALS['ZWINFO'] = [];
+
+heading('16 Kachel als Webseite (WebHook)');
+$WH = '{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}';
+$hookOf = function () use ($WH) { return array_column(json_decode($GLOBALS['WHPROP'][800]['Hooks'] ?? '[]', true), 'TargetID', 'Hook'); };
+$GLOBALS['WHPROP'] = [800 => ['Hooks' => json_encode([['Hook' => '/hook/fremd', 'TargetID' => 1]])]]; $GLOBALS['WHSET'] = [];
+$mh = freshModule(['NotificationsActive' => false]);
+$GLOBALS['INSTS'][$WH] = [800]; $mh->ApplyChanges();
+check('Webseite aus (Standard): WebHook-Control bleibt unberührt', $GLOBALS['WHSET'] === [] && $hookOf() === ['/hook/fremd' => 1]);
+$mh->props['WebPage'] = true; $mh->ApplyChanges();
+check('Webseite an: Hook eingetragen, fremde Hooks bleiben', $hookOf() === ['/hook/fremd' => 1, '/hook/batteriewaechter12345' => 12345], json_encode($hookOf()));
+$GLOBALS['WHSET'] = []; $mh->ApplyChanges();
+check('Erneutes Übernehmen: kein doppelter Eintrag, kein Schreiben', $GLOBALS['WHSET'] === [] && count(json_decode($GLOBALS['WHPROP'][800]['Hooks'], true)) === 2);
+$_SERVER = ['REQUEST_METHOD' => 'GET']; $_GET = []; $_POST = [];
+check('Ohne Passwort bleibt die Seite gesperrt', strpos($mh->hook(), 'Kein Passwort') !== false);
+$mh->props['WebUser'] = 'bw'; $mh->props['WebPassword'] = 'geheim';
+check('Falsche Anmeldung: Zugriff verweigert, keine Daten', strpos($o = $mh->hook(), 'Zugriff verweigert') !== false && strpos($o, 'handleMessage') === false, $o);
+$_SERVER['PHP_AUTH_USER'] = 'bw'; $_SERVER['PHP_AUTH_PW'] = 'falsch';
+check('Falsches Passwort: verweigert', strpos($mh->hook(), 'Zugriff verweigert') !== false);
+$_SERVER['PHP_AUTH_PW'] = 'geheim'; $page = $mh->hook();
+check('Richtige Anmeldung: vollständige Seite mit der Kachel und Rückkanal', strpos($page, '<!DOCTYPE html>') === 0 && strpos($page, 'function handleMessage') !== false && strpos($page, 'function requestAction') !== false && strpos($page, 'BWACH_TEXTE') !== false);
+$_GET = ['data' => '1']; $d = json_decode($mh->hook(), true);
+check('?data=1 liefert die Kacheldaten als JSON', is_array($d) && isset($d['devices'], $d['summary']));
+$_GET = []; $_SERVER['REQUEST_METHOD'] = 'POST'; $_POST = ['ident' => 'ack', 'value' => json_encode(['key' => 'gibtsnicht', 'action' => 'getauscht'])];
+$d = json_decode($mh->hook(), true);
+check('Knopf der Kachel über die Seite: geht an RequestAction, Antwort sind die neuen Daten mit Rückmeldung', is_array($d) && isset($d['devices']) && json_decode($mh->GetValue('Meta'), true)['ack']['t'] === $GLOBALS['CLOCK'], json_encode(json_decode($mh->GetValue('Meta'), true)['ack'] ?? null, JSON_UNESCAPED_UNICODE));
+$_POST = ['ident' => 'SetValue', 'value' => '1']; $m0 = $mh->GetValue('Meta'); $mh->hook();
+check('Unbekannter Befehl über die Seite wird nicht ausgeführt', $mh->GetValue('Meta') === $m0);
+$mh->props['WebPage'] = false; $mh->ApplyChanges(); $_SERVER['REQUEST_METHOD'] = 'GET'; $_POST = [];
+check('Webseite wieder aus: Hook entfernt, Seite antwortet nicht mehr', $hookOf() === ['/hook/fremd' => 1] && strpos($mh->hook(), 'ausgeschaltet') !== false);
+$_SERVER = []; $GLOBALS['INSTS'][$WH] = [];
+
 
 // Sprachprobe (nur mit BWACH_EN=1): Formular, Diagnose, Trockenlauf, Kachel und Tabellen eines frischen Moduls in eine Datei
 if (getenv('BWACH_EN')) {

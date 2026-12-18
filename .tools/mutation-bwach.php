@@ -23,6 +23,7 @@ $src  = $root . '/Batteriewaechter';
 // im Tick (LastDiscoveryTs = 0 löst dieselbe Suche aus).
 // Bewusst NICHT aufgenommen (gleichwertig): Flag-Reset mit Anstieg genau 40 Punkte (≥ → >); der Prozentsprung-Zweig davor meldet den Wechsel schon.
 // Bewusst NICHT aufgenommen (gleichwertig): Wegfall von unset($fails[$key]) nach erfolgreicher Abfrage (die Pause ist dann ohnehin abgelaufen; das Löschen hält nur die Liste klein).
+// Bewusst NICHT aufgenommen (gleichwertig): Liste erlaubter Befehle der Webseite (RequestAction kennt ohnehin nur die Kachelbefehle; die Liste schützt künftige Erweiterungen).
 // Bewusst NICHT aufgenommen (gleichwertig): Wartezeit 0 ohne Prüfung im Suchzweig für UNREACH (die Wartezeit wird danach nochmals geprüft).
 $mutations = [
     ['module.php', "\$mine  = function (string \$k) use (\$Key): bool { return \$k === \$Key || strpos(\$k, \$Key . '-') === 0; };", "\$mine  = function (string \$k) use (\$Key): bool { return true; };", 'Löschen je Gerät trifft alle Geräte'],
@@ -550,6 +551,11 @@ $mutations = [
     ['module.php', "            if (!\$ok || \$warn !== '') {", "            if (!\$ok) {", 'Abfrage: Warnung gilt als Erfolg'],
     ['module.php', "        if (\$withLibrary || \$this->ReadAttributeString('LibHits') === '') {", "        if (true) {", 'Bibliothek: jeder Takt fragt fremde Module'],
     ['module.php', "        if (\$withLibrary || \$this->ReadAttributeString('LibHits') === '') {", "        if (\$this->ReadAttributeString('LibHits') === '') {", 'Bibliothek: Suche von Hand gleicht nicht neu ab'],
+    // 0.22.0: Kachel als Webseite
+    ['module.php', "        if (\$pass === '') {", "        if (false) {", 'Webseite: ohne Passwort offen'],
+    ['module.php', "        if (!hash_equals(\$user, (string)(\$_SERVER['PHP_AUTH_USER'] ?? '')) || !hash_equals(\$pass, (string)(\$_SERVER['PHP_AUTH_PW'] ?? ''))) {", "        if (!hash_equals(\$user, (string)(\$_SERVER['PHP_AUTH_USER'] ?? ''))) {", 'Webseite: Passwort nicht geprüft'],
+    ['module.php', "                    if (!\$want || \$has) {", "                    if (\$has) {", 'Webseite: Hook bleibt nach Ausschalten'],
+    ['module.php', "        if (!\$this->ReadPropertyBoolean('WebPage')) {\n            http_response_code(404);", "        if (false) {\n            http_response_code(404);", 'Webseite: antwortet trotz Ausschalten'],
 ];
 
 $tmpBase = sys_get_temp_dir() . '/bwach-mut-' . getmypid();

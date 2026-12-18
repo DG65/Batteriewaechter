@@ -103,6 +103,9 @@ class Batteriewaechter extends IPSModule
         $this->RegisterPropertyInteger('UnreachMinutes', 30);
         $this->RegisterPropertyBoolean('TileAllowAck', true);
         $this->RegisterPropertyBoolean('LightTheme', false);
+        $this->RegisterPropertyBoolean('WebPage', false);
+        $this->RegisterPropertyString('WebUser', '');
+        $this->RegisterPropertyString('WebPassword', '');
         $this->RegisterPropertyString('FormLayout', '[]');
         $this->RegisterPropertyBoolean('NameSearch', false);
         $this->RegisterPropertyString('ManualVariables', '[]');
@@ -194,6 +197,9 @@ class Batteriewaechter extends IPSModule
         }
 
         $this->notifyReset();   // geänderte Einstellungen: sofort wieder versuchen
+        if (IPS_GetKernelRunlevel() === KR_READY) {
+            $this->syncHook();
+        }
         $this->SetStatus(102);
 
         if (IPS_GetKernelRunlevel() !== KR_READY) {
@@ -735,15 +741,107 @@ class Batteriewaechter extends IPSModule
 
     public function GetVisualizationTile()
     {
-        $found = $this->found();
-        $rows  = $found !== null ? $this->evaluateAll($found) : [];
-        $now   = $this->now();
-        $payload = $this->tilePayload($rows, BWACHLogik::summarize(array_column($rows, 'r')), $now, $this->snoozeNotes($now));
+        $payload = $this->currentPayload();
         $html = file_get_contents(__DIR__ . '/module.html');
         // handleMessage() entsteht erst im HTML, der erste Aufruf muss deshalb dahinter.
         // JSON_HEX_TAG: ein Gerätename wie „</script>“ darf die Kachel nicht aufbrechen.
         return '<script>var BWACH_TEXTE = ' . json_encode($this->tileTexts(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) . ';</script>'
             . $html . '<script>handleMessage(' . json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) . ');</script>';
+    }
+
+    private function currentPayload(): string
+    {
+        $found = $this->found();
+        $rows  = $found !== null ? $this->evaluateAll($found) : [];
+        $now   = $this->now();
+        return $this->tilePayload($rows, BWACHLogik::summarize(array_column($rows, 'r')), $now, $this->snoozeNotes($now));
+    }
+
+    // =====================================================================
+    //  Kachel als Webseite (WebHook), z. B. für IPSView oder ein Wandtablet
+    // =====================================================================
+
+    private const WEBHOOK_GUID = '{015A6EB8-D6E5-4B93-B496-0D3F77AE9FE1}';
+
+    private function hookPath(): string
+    {
+        return '/hook/batteriewaechter' . $this->InstanceID;
+    }
+
+    /** Trägt die Seite beim WebHook-Control ein oder aus — nur auf ausdrücklichen Schalter „Kachel als Webseite“. */
+    private function syncHook(): void
+    {
+        $want = $this->ReadPropertyBoolean('WebPage');
+        foreach (IPS_GetInstanceListByModuleID(self::WEBHOOK_GUID) as $wh) {
+            $hooks = json_decode((string)IPS_GetProperty($wh, 'Hooks'), true) ?: [];
+            $new   = [];
+            $has   = false;
+            foreach ($hooks as $h) {
+                if (($h['Hook'] ?? '') === $this->hookPath()) {
+                    if (!$want || $has) {
+                        continue;
+                    }
+                    $has = true;
+                    $h['TargetID'] = $this->InstanceID;
+                }
+                $new[] = $h;
+            }
+            if ($want && !$has) {
+                $new[] = ['Hook' => $this->hookPath(), 'TargetID' => $this->InstanceID];
+            }
+            if ($new !== $hooks) {
+                IPS_SetProperty($wh, 'Hooks', json_encode($new));
+                IPS_ApplyChanges($wh);
+            }
+        }
+    }
+
+    /** Die Kachel als eigene Seite: GET = Seite (oder ?data=1 die Daten), POST ident/value = Knopf der Kachel. */
+    protected function ProcessHookData()
+    {
+        if (!$this->ReadPropertyBoolean('WebPage')) {
+            http_response_code(404);
+            echo BWACHText::t('The web page is switched off in the instance settings.');
+            return;
+        }
+        $user = $this->ReadPropertyString('WebUser');
+        $pass = $this->ReadPropertyString('WebPassword');
+        if ($pass === '') {
+            http_response_code(403);
+            echo BWACHText::t('No password is set for the web page in the instance settings.');
+            return;
+        }
+        if (!hash_equals($user, (string)($_SERVER['PHP_AUTH_USER'] ?? '')) || !hash_equals($pass, (string)($_SERVER['PHP_AUTH_PW'] ?? ''))) {
+            header('WWW-Authenticate: Basic realm="Batteriewaechter"');
+            http_response_code(401);
+            echo BWACHText::t('Access denied.');
+            return;
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            $ident = (string)($_POST['ident'] ?? '');
+            if (in_array($ident, ['ack', 'ack_place', 'undo', 'undo_dismiss', 'shop_send', 'refresh'], true)) {
+                $this->RequestAction($ident, (string)($_POST['value'] ?? ''));
+            }
+            header('Content-Type: application/json; charset=utf-8');
+            echo $this->currentPayload();
+            return;
+        }
+        if (isset($_GET['data'])) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo $this->currentPayload();
+            return;
+        }
+        header('Content-Type: text/html; charset=utf-8');
+        $bg = $this->ReadPropertyBoolean('LightTheme') ? '#e8e8e8' : '#1e1e1e';
+        echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+            . '<title>' . htmlspecialchars(IPS_GetName($this->InstanceID), ENT_QUOTES, 'UTF-8') . '</title>'
+            . '<style>html,body{margin:0;padding:0;background:' . $bg . ';font-family:-apple-system,"Segoe UI",Roboto,sans-serif}</style>'
+            . '<script>'
+            . 'function bwPost(i,v){var b=new URLSearchParams();b.append("ident",i);b.append("value",v);'
+            . 'return fetch(location.pathname,{method:"POST",body:b,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){handleMessage(d);});}'
+            . 'function requestAction(i,v){bwPost(i,v);}'
+            . 'setInterval(function(){fetch(location.pathname+"?data=1",{credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){handleMessage(d);}).catch(function(){});},60000);'
+            . '</script></head><body>' . $this->GetVisualizationTile() . '</body></html>';
     }
 
     /** Wörterbuch der fest in module.html stehenden Kacheltexte: Englisch => übersetzt (die Kachel schlägt per T() nach). */
@@ -3132,6 +3230,10 @@ class Batteriewaechter extends IPSModule
                 ['type' => 'Label', 'caption' => 'Tile: add this instance as a tile in the tile visualization. The tile shows the devices by urgency, with filter, battery log and the buttons to acknowledge — without a title of its own, the instance name provides it.'],
                 ['type' => 'CheckBox', 'name' => 'LightTheme', 'caption' => 'Light tile appearance (light grey background with dark text)'],
                 ['type' => 'CheckBox', 'name' => 'TileAllowAck', 'caption' => 'Allow acknowledging from the tile ("replaced", "later", "out of service")'],
+                ['type' => 'CheckBox', 'name' => 'WebPage', 'caption' => 'Also provide the tile as a web page (e.g. for IPSView or a wall tablet)'],
+                ['type' => 'ValidationTextBox', 'name' => 'WebUser', 'caption' => 'User name for the web page'],
+                ['type' => 'PasswordTextBox', 'name' => 'WebPassword', 'caption' => 'Password for the web page (required)'],
+                ['type' => 'Label', 'caption' => BWACHText::t('Address: http://<Symcon>:3777%s — the page is registered with the WebHook control of Symcon when switched on and removed when switched off. Without a password it stays locked.', $this->hookPath())],
                 ['type' => 'Label', 'caption' => 'Anyone allowed to see the tile can then also acknowledge. Switch off if the tile should only display. The tables "Action needed", "All devices" and "Battery log" are also available as variables below the instance in the object tree (can be placed in the WebFront via a link).'],
             ],
         ];

@@ -54,6 +54,10 @@ The module follows the language of your Symcon (English or German): forms, varia
 
 The instance can be added as a tile in the tile visualization. It shows the devices by urgency; the filter row at the top shows only what matters right now (action needed, empty, low, radio silence, check data), "Log" shows the recorded battery replacements. Tapping a row expands it: reasons, age of the battery value, sign of life and the buttons to acknowledge (can be switched off under "Status"). The tile has no title of its own; the instance name provides it.
 
+### Tile as a web page (e.g. IPSView)
+
+Under "Status" the tile can also be provided as a web page of its own (off by default). It is the same tile with filters, log, shopping and acknowledging and can be opened in IPSView via a web element, in a browser or on a wall tablet. Address: `http://<Symcon>:3777/hook/batteriewaechter<InstanceID>` (shown in the form). When switched on, the Battery Monitor registers the page with the WebHook control of Symcon and removes it when switched off. User name and password are required; without a password the page stays locked. The page fetches new data every minute.
+
 ## Notifications (off by default)
 
 Switch them on under "Notifications". The monitor reports "battery empty", "battery low" and "radio silence"; doubtful data (outdated, contradiction) only appears in the weekly report and the tables.

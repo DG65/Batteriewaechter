@@ -54,6 +54,10 @@ Das Modul folgt der Sprache deines Symcon (Deutsch oder Englisch): Formulare, Va
 
 Die Instanz lässt sich in der Kachel-Visualisierung als Kachel hinzufügen. Sie zeigt die Geräte nach Dringlichkeit; die Filterzeile oben blendet nur ein, was gerade wichtig ist (Handlungsbedarf, leer, schwach, Funkstille, Daten prüfen), „📓 Tagebuch“ zeigt die erfassten Batteriewechsel. Ein Ortsfilter vor „Einkauf“ beschränkt Liste und Zähler auf einen Ort (Einkauf, Statistik und Tagebuch zeigen immer alle). Antippen einer Zeile klappt sie auf: Gründe, Alter des Batteriewerts, Lebenszeichen und die Schaltflächen zum Quittieren (abschaltbar unter „Zustand“). Die Kachel hat keinen eigenen Titel, den liefert der Instanzname. Zusätzlich liegen „Handlungsbedarf“, „Alle Geräte“ und „Batterietagebuch“ als HTML-Variablen unter der Instanz im Objektbaum.
 
+### Kachel als Webseite (z. B. IPSView)
+
+Unter „Zustand“ lässt sich die Kachel zusätzlich als eigene Webseite bereitstellen (standardmäßig aus). Die Seite ist dieselbe Kachel mit Filtern, Tagebuch, Einkauf und Quittieren und lässt sich in IPSView über ein Web-Element, in einem Browser oder auf einem Wandtablet öffnen. Adresse: `http://<Symcon>:3777/hook/batteriewaechter<InstanzID>` (steht im Formular). Beim Einschalten trägt der Batteriewächter die Seite im WebHook-Control von Symcon ein, beim Ausschalten entfernt er sie wieder. Benutzername und Passwort sind Pflicht; ohne Passwort bleibt die Seite gesperrt. Die Seite holt sich jede Minute neue Daten.
+
 ## Meldungen (standardmäßig aus)
 
 Unter „🔔 Meldungen“ einschalten. Gemeldet werden „Batterie leer“, „Batterie schwach“ und „Funkstille“; zweifelhafte Daten (veraltet, Widerspruch) stehen nur im Wochenbericht und in den Tabellen.

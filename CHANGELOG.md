@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.22.0] - 2026-12-18
+
+### Added
+- **Kachel als Webseite** (z. B. für IPSView oder ein Wandtablet), standardmäßig aus: dieselbe Kachel mit allen Bedienmöglichkeiten unter `/hook/batteriewaechter<InstanzID>`, geschützt mit Benutzername und Passwort (Pflicht). Eintrag im WebHook-Control nur, solange der Schalter an ist; nur die Knöpfe der Kachel sind über die Seite erlaubt.
+
 ## [0.21.1] - 2026-12-13
 
 ### Fixed
