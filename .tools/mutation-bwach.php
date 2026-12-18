@@ -24,6 +24,7 @@ $src  = $root . '/Batteriewaechter';
 // Bewusst NICHT aufgenommen (gleichwertig): Flag-Reset mit Anstieg genau 40 Punkte (≥ → >); der Prozentsprung-Zweig davor meldet den Wechsel schon.
 // Bewusst NICHT aufgenommen (gleichwertig): Wegfall von unset($fails[$key]) nach erfolgreicher Abfrage (die Pause ist dann ohnehin abgelaufen; das Löschen hält nur die Liste klein).
 // Bewusst NICHT aufgenommen (gleichwertig): Liste erlaubter Befehle der Webseite (RequestAction kennt ohnehin nur die Kachelbefehle; die Liste schützt künftige Erweiterungen).
+// Bewusst NICHT aufgenommen (gleichwertig, seit 0.22.1): Mindestwert 80 % für berechnete Werte im Prozentsprung; dieselbe Grenze gilt seitdem für alle Werte (REPLACE_MIN_PERCENT).
 // Bewusst NICHT aufgenommen (gleichwertig): Wartezeit 0 ohne Prüfung im Suchzweig für UNREACH (die Wartezeit wird danach nochmals geprüft).
 $mutations = [
     ['module.php', "\$mine  = function (string \$k) use (\$Key): bool { return \$k === \$Key || strpos(\$k, \$Key . '-') === 0; };", "\$mine  = function (string \$k) use (\$Key): bool { return true; };", 'Löschen je Gerät trifft alle Geräte'],
@@ -431,7 +432,7 @@ $mutations = [
     ['BWACHPrognose.php', "if ((int)\$e['t'] < \$p['since']) {", "if (false) {", 'Statistik: Zeitraum wird beachtet'],
     ['BWACHPrognose.php', "= (\$by[(string)\$c['label']] ?? 0) + max(1, (int)\$c['cells']);", "= (\$by[(string)\$c['label']] ?? 0) + 1;", 'Statistik: eine Batterie je Zelle'],
     ['BWACHPrognose.php', "if (\$c === null || (string)\$c['label'] === '') {", "if (\$c === null) {", 'Statistik: unbekannter Zelltyp wird nicht geraten'],
-    ['module.php', "'changes'  => BWACHPrognose::changeStats(\$this->loadJson('Diary'), \$cellN, \$now),", "'changes'  => [],", 'Statistik kommt in die Ansicht'],
+    ['module.php', "'changes'  => BWACHPrognose::changeStats(BWACHMeldung::diaryClean(\$this->loadJson('Diary')), \$cellN, \$now),", "'changes'  => [],", 'Statistik kommt in die Ansicht'],
     ['BWACHLogik.php', "if (\$tile === true) {", "if (false) {", 'Erste Schritte: Kachel eingebunden ist erledigt'],
     ['BWACHLogik.php', "(\$mn === 1 ? BWACHText::t('Matter: %d device has", "(false ? BWACHText::t('Matter: %d device has", 'Matter-Hinweis: Einzahl'],
     ['module.php', "if (is_array(\$l) && (int)(\$l['TargetID'] ?? 0) === \$this->InstanceID) {", "if (is_array(\$l)) {", 'Kachel: nur Verknüpfungen auf diese Instanz'],
@@ -466,7 +467,6 @@ $mutations = [
     ['module.php', "\$open = !empty(\$r['Hidden']) ? 'hidden' : (!empty(\$r['Closed']) ? 'closed' : (!empty(\$r['Opened']) ? 'open' : 'std'));", "\$open = !empty(\$r['Hidden']) ? 'hidden' : (!empty(\$r['Opened']) ? 'open' : (!empty(\$r['Closed']) ? 'closed' : 'std'));", 'Kontrollkästchen: Zugeklappt vor Aufgeklappt'],
     ['module.php', "\$open = (string)(\$r['Open'] ?? 'std');   // frühere Auswahlliste (bis 0.16.4)", "\$open = 'std';", 'Frühere Auswahlliste wird weiter gelesen'],
     ['BWACHMeldung.php', "\$jumpPct = max(\$jumpPct, self::DERIVED_MIN_JUMP);", "", 'Berechnet: Sprung mindestens 40 Punkte'],
-    ['BWACHMeldung.php', "if (\$cur['p'] !== null && \$cur['p'] < self::DERIVED_MIN_PERCENT) {", "if (false) {", 'Berechnet: neuer Wert mindestens 80 %'],
     ['module.php', "BWACHMeldung::detectReplacement(\$p, \$c, \$jump, !empty(\$row['r']['derived']));", "BWACHMeldung::detectReplacement(\$p, \$c, \$jump, false);", 'Berechnete Werte werden als berechnet erkannt'],
     ['BWACHMeldung.php', "if (\$derived && (\$cur['p'] === null || \$cur['p'] < self::DERIVED_MIN_PERCENT", "if (false && (\$cur['p'] === null || \$cur['p'] < self::DERIVED_MIN_PERCENT", 'Berechnet: Flag-Reset ohne Prozentanstieg zählt'],
     ['BWACHLogik.php', "(empty(\$p['noStill']) || !empty(\$p['reachExplicit']))", "empty(\$p['noStill'])", 'Ausdrückliche Erreichbarkeit schlägt „ohne Funkstille-Prüfung“ nicht'],
@@ -556,6 +556,16 @@ $mutations = [
     ['module.php', "        if (!hash_equals(\$user, (string)(\$_SERVER['PHP_AUTH_USER'] ?? '')) || !hash_equals(\$pass, (string)(\$_SERVER['PHP_AUTH_PW'] ?? ''))) {", "        if (!hash_equals(\$user, (string)(\$_SERVER['PHP_AUTH_USER'] ?? ''))) {", 'Webseite: Passwort nicht geprüft'],
     ['module.php', "                    if (!\$want || \$has) {", "                    if (\$has) {", 'Webseite: Hook bleibt nach Ausschalten'],
     ['module.php', "        if (!\$this->ReadPropertyBoolean('WebPage')) {\n            http_response_code(404);", "        if (false) {\n            http_response_code(404);", 'Webseite: antwortet trotz Ausschalten'],
+    // 0.22.1: Wechsel erst ab 80 %, fragliche Tagebucheinträge, durchsichtige Webseite
+    ['BWACHMeldung.php', " && \$cur['p'] >= self::REPLACE_MIN_PERCENT) {", ") {", 'Wechsel: Erholung zählt als Wechsel'],
+    ['BWACHMeldung.php', "    public const REPLACE_MIN_PERCENT = 80;", "    public const REPLACE_MIN_PERCENT = 70;", 'Wechsel: Grenze 70 statt 80'],
+    ['BWACHMeldung.php', "        if (\$to === null || \$to >= self::REPLACE_MIN_PERCENT) {", "        if (\$to === null) {", 'Tagebuch: jeder erkannte Eintrag fraglich'],
+    ['BWACHMeldung.php', "        if ((\$e['type'] ?? '') !== 'erkannt') {\n            return null;\n        }\n        \$to", "        \$to", 'Tagebuch: Eingetragenes fraglich'],
+    ['BWACHMeldung.php', "        if (isset(\$e['p1'])) {", "        if (false) {", 'Tagebuch: gespeicherte Werte ignoriert'],
+    ['module.php', "\$life = BWACHPrognose::lifetimes(BWACHMeldung::diaryClean(\$this->loadJson('Diary')));", "\$life = BWACHPrognose::lifetimes(\$this->loadJson('Diary'));", 'Lebensdauer zählt fragliche Wechsel'],
+    ['module.php', "                if (BWACHMeldung::diaryDoubt(\$d) === null) {\n                    return", "                if (false) {\n                    return", 'Tagebuch: sichere Einträge entfernbar'],
+    ['module.php', "            \$meta['ack'] = ['m' => \$this->ReadPropertyBoolean('TileAllowAck') ? \$this->diaryDelete((string)\$Value)", "            \$meta['ack'] = ['m' => true ? \$this->diaryDelete((string)\$Value)", 'Tagebuch: Entfernen trotz Kachelsperre'],
+    ['module.php', "        \$bg = !\$this->ReadPropertyBoolean('WebOwnBackground') ? 'transparent'", "        \$bg = false ? 'transparent'", 'Webseite: nie durchsichtig'],
 ];
 
 $tmpBase = sys_get_temp_dir() . '/bwach-mut-' . getmypid();

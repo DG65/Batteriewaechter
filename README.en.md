@@ -56,7 +56,7 @@ The instance can be added as a tile in the tile visualization. It shows the devi
 
 ### Tile as a web page (e.g. IPSView)
 
-Under "Status" the tile can also be provided as a web page of its own (off by default). It is the same tile with filters, log, shopping and acknowledging and can be opened in IPSView via a web element, in a browser or on a wall tablet. Address: `http://<Symcon>:3777/hook/batteriewaechter<InstanceID>` (shown in the form). When switched on, the Battery Monitor registers the page with the WebHook control of Symcon and removes it when switched off. User name and password are required; without a password the page stays locked. The page fetches new data every minute.
+Under "Status" the tile can also be provided as a web page of its own (off by default). It is the same tile with filters, log, shopping and acknowledging and can be opened in IPSView via a web element, in a browser or on a wall tablet. Address: `http://<Symcon>:3777/hook/batteriewaechter<InstanceID>` (shown in the form). When switched on, the Battery Monitor registers the page with the WebHook control of Symcon and removes it when switched off. User name and password are required; without a password the page stays locked. The page fetches new data every minute. By default it is transparent so that the IPSView background shows through; for a browser or wall tablet, "Web page with its own background" gives it its own surface.
 
 ## Notifications (off by default)
 
@@ -71,7 +71,7 @@ Switch them on under "Notifications". The monitor reports "battery empty", "batt
 
 ## Acknowledge and battery log
 
-Under "Acknowledge and battery log" choose a device and an action: **I replaced it** (goes into the log with the date, 3 days of waiting until the device reports its new level), **Remind me later** or **Out of service** (no longer monitored, can be put back into service at any time, also under "Device settings"). The log also detects replacements by itself: the percentage rises by at least 25 points (adjustable) or the "low" flag is reset. If the flag flickers (e.g. with HomeMatic), "Detect battery replacements automatically" limits detection to the percentage jump or switches it off; for single devices or by group rule, use the column "Replacement detection" in the device settings.
+Under "Acknowledge and battery log" choose a device and an action: **I replaced it** (goes into the log with the date, 3 days of waiting until the device reports its new level), **Remind me later** or **Out of service** (no longer monitored, can be put back into service at any time, also under "Device settings"). The log also detects replacements by itself: the percentage rises by at least 25 points (adjustable) to at least 80 % (a jump ending below is the battery recovering, not a replacement) or the "low" flag is reset. If the flag flickers (e.g. with HomeMatic), "Detect battery replacements automatically" limits detection to the percentage jump or switches it off; for single devices or by group rule, use the column "Replacement detection" in the device settings.
 
 ## Supported systems
 

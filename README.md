@@ -56,7 +56,7 @@ Die Instanz lässt sich in der Kachel-Visualisierung als Kachel hinzufügen. Sie
 
 ### Kachel als Webseite (z. B. IPSView)
 
-Unter „Zustand“ lässt sich die Kachel zusätzlich als eigene Webseite bereitstellen (standardmäßig aus). Die Seite ist dieselbe Kachel mit Filtern, Tagebuch, Einkauf und Quittieren und lässt sich in IPSView über ein Web-Element, in einem Browser oder auf einem Wandtablet öffnen. Adresse: `http://<Symcon>:3777/hook/batteriewaechter<InstanzID>` (steht im Formular). Beim Einschalten trägt der Batteriewächter die Seite im WebHook-Control von Symcon ein, beim Ausschalten entfernt er sie wieder. Benutzername und Passwort sind Pflicht; ohne Passwort bleibt die Seite gesperrt. Die Seite holt sich jede Minute neue Daten.
+Unter „Zustand“ lässt sich die Kachel zusätzlich als eigene Webseite bereitstellen (standardmäßig aus). Die Seite ist dieselbe Kachel mit Filtern, Tagebuch, Einkauf und Quittieren und lässt sich in IPSView über ein Web-Element, in einem Browser oder auf einem Wandtablet öffnen. Adresse: `http://<Symcon>:3777/hook/batteriewaechter<InstanzID>` (steht im Formular). Beim Einschalten trägt der Batteriewächter die Seite im WebHook-Control von Symcon ein, beim Ausschalten entfernt er sie wieder. Benutzername und Passwort sind Pflicht; ohne Passwort bleibt die Seite gesperrt. Die Seite holt sich jede Minute neue Daten. Standardmäßig ist sie durchsichtig, damit der Hintergrund von IPSView durchscheint; für Browser oder Wandtablet gibt ihr „Webseite mit eigenem Hintergrund“ eine eigene Fläche.
 
 ## Meldungen (standardmäßig aus)
 
@@ -71,7 +71,7 @@ Unter „🔔 Meldungen“ einschalten. Gemeldet werden „Batterie leer“, „
 
 ## Quittieren und Batterietagebuch
 
-Unter „✅ Quittieren und Batterietagebuch“ Gerät und Aktion wählen: **Habe ich getauscht** (kommt mit Datum ins Tagebuch, 3 Tage Wartezeit bis das Gerät den neuen Stand meldet), **Erinnere mich später** oder **Gerät ist außer Betrieb** (wird nicht mehr überwacht, jederzeit wieder aufnehmbar). Das Tagebuch erkennt Wechsel auch selbst: der Prozentwert steigt um mindestens 25 Punkte (einstellbar) oder das „schwach“-Flag wird zurückgesetzt. Flackert das Flag (z. B. bei HomeMatic), lässt sich die Erkennung unter „Batteriewechsel automatisch erkennen“ auf den Prozentsprung beschränken oder ganz abschalten, für einzelne Geräte oder per Gruppen-Regel auch in der Spalte „Wechselerkennung“ der Geräte-Einstellungen. Die Tabelle liegt als Variable „Batterietagebuch“ unter der Instanz.
+Unter „✅ Quittieren und Batterietagebuch“ Gerät und Aktion wählen: **Habe ich getauscht** (kommt mit Datum ins Tagebuch, 3 Tage Wartezeit bis das Gerät den neuen Stand meldet), **Erinnere mich später** oder **Gerät ist außer Betrieb** (wird nicht mehr überwacht, jederzeit wieder aufnehmbar). Das Tagebuch erkennt Wechsel auch selbst: der Prozentwert steigt um mindestens 25 Punkte (einstellbar) auf mindestens 80 % (ein Sprung darunter ist Erholung der Batterie, kein Wechsel) oder das „schwach“-Flag wird zurückgesetzt. Flackert das Flag (z. B. bei HomeMatic), lässt sich die Erkennung unter „Batteriewechsel automatisch erkennen“ auf den Prozentsprung beschränken oder ganz abschalten, für einzelne Geräte oder per Gruppen-Regel auch in der Spalte „Wechselerkennung“ der Geräte-Einstellungen. Die Tabelle liegt als Variable „Batterietagebuch“ unter der Instanz.
 
 ## Unterstützte Systeme
 

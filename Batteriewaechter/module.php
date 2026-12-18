@@ -106,6 +106,7 @@ class Batteriewaechter extends IPSModule
         $this->RegisterPropertyBoolean('WebPage', false);
         $this->RegisterPropertyString('WebUser', '');
         $this->RegisterPropertyString('WebPassword', '');
+        $this->RegisterPropertyBoolean('WebOwnBackground', false);
         $this->RegisterPropertyString('FormLayout', '[]');
         $this->RegisterPropertyBoolean('NameSearch', false);
         $this->RegisterPropertyString('ManualVariables', '[]');
@@ -626,7 +627,7 @@ class Batteriewaechter extends IPSModule
             $modOf[$row['id']]  = $row['module'];
             $cellN[$row['id']]  = ['label' => (string)$cellOf[$row['id']], 'cells' => (int)$row['cells']];
         }
-        $life = BWACHPrognose::lifetimes($this->loadJson('Diary'));
+        $life = BWACHPrognose::lifetimes(BWACHMeldung::diaryClean($this->loadJson('Diary')));
         $peers = [];
         foreach ($rows as $row) {
             if (isset($row['peer'])) {
@@ -643,7 +644,7 @@ class Batteriewaechter extends IPSModule
             'life'     => $life,
             'byCell'   => BWACHPrognose::lifetimeByGroup($life, $cellOf),
             'byModule' => BWACHPrognose::lifetimeByGroup($life, $modOf),
-            'changes'  => BWACHPrognose::changeStats($this->loadJson('Diary'), $cellN, $now),
+            'changes'  => BWACHPrognose::changeStats(BWACHMeldung::diaryClean($this->loadJson('Diary')), $cellN, $now),
             'items'    => $items,
             'peers'    => $peers,
             'cold'     => $cold,
@@ -819,7 +820,7 @@ class Batteriewaechter extends IPSModule
         }
         if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $ident = (string)($_POST['ident'] ?? '');
-            if (in_array($ident, ['ack', 'ack_place', 'undo', 'undo_dismiss', 'shop_send', 'refresh'], true)) {
+            if (in_array($ident, ['ack', 'ack_place', 'undo', 'undo_dismiss', 'diary_del', 'shop_send', 'refresh'], true)) {
                 $this->RequestAction($ident, (string)($_POST['value'] ?? ''));
             }
             header('Content-Type: application/json; charset=utf-8');
@@ -832,10 +833,11 @@ class Batteriewaechter extends IPSModule
             return;
         }
         header('Content-Type: text/html; charset=utf-8');
-        $bg = $this->ReadPropertyBoolean('LightTheme') ? '#e8e8e8' : '#1e1e1e';
+        // Standard durchsichtig (IPSView-Hintergrund scheint durch); eigener Hintergrund für Browser und Wandtablet
+        $bg = !$this->ReadPropertyBoolean('WebOwnBackground') ? 'transparent' : ($this->ReadPropertyBoolean('LightTheme') ? '#e8e8e8' : '#1e1e1e');
         echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<title>' . htmlspecialchars(IPS_GetName($this->InstanceID), ENT_QUOTES, 'UTF-8') . '</title>'
-            . '<style>html,body{margin:0;padding:0;background:' . $bg . ';font-family:-apple-system,"Segoe UI",Roboto,sans-serif}</style>'
+            . '<style>html,body{margin:0;padding:0;background:' . $bg . ';font-family:-apple-system,"Segoe UI",Roboto,sans-serif}' . ($this->ReadPropertyBoolean('WebOwnBackground') ? '' : '.bw-wrap{background:transparent!important}') . '</style>'
             . '<script>'
             . 'function bwPost(i,v){var b=new URLSearchParams();b.append("ident",i);b.append("value",v);'
             . 'return fetch(location.pathname,{method:"POST",body:b,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){handleMessage(d);});}'
@@ -910,6 +912,13 @@ class Batteriewaechter extends IPSModule
             'Shopping',
             'Statistics',
             'Log',
+            '%s replacement',
+            '%s replacements',
+            'Show all devices',
+            'Only this device',
+            'Remove entry',
+            'Only the last 12 months',
+            'Show older entries (%s)',
             'Search (name, location, system)',
             'No devices are monitored yet. Press “Search again now” in the instance.',
             'No device matches “%s”.',
@@ -959,6 +968,9 @@ class Batteriewaechter extends IPSModule
             $this->saveJson('Meta', $meta);
         } elseif ($Ident === 'undo_dismiss') {
             $this->saveJson('Undo', []);   // „Rückgängig“ ausblenden, ohne etwas zurückzunehmen
+        } elseif ($Ident === 'diary_del') {
+            $meta['ack'] = ['m' => $this->ReadPropertyBoolean('TileAllowAck') ? $this->diaryDelete((string)$Value) : BWACHText::t('⛔ Acknowledging from the tile is switched off in the settings.'), 't' => $now];
+            $this->saveJson('Meta', $meta);
         } elseif ($Ident === 'shop_send') {
             $meta['ack'] = ['m' => $this->SendShopping(), 't' => $now];
             $this->saveJson('Meta', $meta);
@@ -1045,10 +1057,7 @@ class Batteriewaechter extends IPSModule
                 'changeAgeSec' => isset($row['change']['last']) ? max(0, $now - (int)$row['change']['last']) : null,
             ];
         }
-        $diary = [];
-        foreach (array_slice(array_reverse($this->loadJson('Diary')), 0, 25) as $d) {
-            $diary[] = ['when' => date('d.m.Y', (int)$d['t']), 'name' => (string)$d['name'], 'type' => $d['type'] === 'erkannt' ? 'erkannt' : ($d['type'] === 'nachgetragen' ? 'nachgetragen' : 'eingetragen'), 'note' => (string)$d['note']];
-        }
+        $diary = $this->diaryView($rows, $now);
         $views   = $views ?? $this->views($rows, $now);
         $meta    = $this->loadJson('Meta');
         $message = (isset($meta['ack']) && $now - (int)$meta['ack']['t'] <= 30) ? (string)$meta['ack']['m'] : '';
@@ -1673,6 +1682,10 @@ class Batteriewaechter extends IPSModule
             }
             if ($desc !== null) {
                 $entry = ['t' => $now, 'key' => $key, 'name' => $row['name'], 'type' => 'erkannt', 'note' => $desc];
+                if ($prev['p'] !== null && $cur['p'] !== null && $cur['p'] > $prev['p']) {
+                    $entry['p0'] = (float)$prev['p'];
+                    $entry['p1'] = (float)$cur['p'];
+                }
                 // Prognose gegen die Wirklichkeit: Stand vor dem Wechsel gegen das, was die Prognose Wochen vorher sagte
                 if ($prev['p'] !== null && isset($fc[$key])) {
                     $acc = BWACHPrognose::accCompare($fc[$key], $now, (float)$prev['p']);
@@ -1934,20 +1947,72 @@ class Batteriewaechter extends IPSModule
         return $sent;
     }
 
+    /** Tagebuch für Kachel und Tabelle: neueste zuerst, Monat, Ort, kurze Schreibweise, fragliche Einträge markiert. */
+    private function diaryView(array $rows, int $now): array
+    {
+        $placeOf = array_column($rows, 'place', 'id');
+        $months  = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+        $out = [];
+        foreach (array_slice(array_reverse($this->loadJson('Diary')), 0, 200) as $d) {
+            [$p0, $p1] = BWACHMeldung::diaryPercents($d);
+            $type  = $d['type'] === 'erkannt' ? 'erkannt' : ($d['type'] === 'nachgetragen' ? 'nachgetragen' : 'eingetragen');
+            $short = ($type === 'erkannt' && $p1 !== null) ? ($p0 !== null ? BWACHLogik::num($p0) . ' → ' : '→ ') . BWACHLogik::num($p1) . ' %' : (string)$d['note'];
+            $t = (int)$d['t'];
+            $out[] = [
+                'id'    => $t . '|' . $d['key'],
+                'key'   => (string)$d['key'],
+                'when'  => date('d.m.Y', $t),
+                'month' => BWACHText::t('%s %s', BWACHText::t($months[(int)date('n', $t) - 1]), date('Y', $t)),
+                'old'   => $now - $t > 365 * 86400,
+                'name'  => (string)$d['name'],
+                'place' => (string)($placeOf[$d['key']] ?? ''),
+                'type'  => $type,
+                'short' => $short,
+                'note'  => (string)$d['note'],
+                'doubt' => (string)(BWACHMeldung::diaryDoubt($d) ?? ''),
+            ];
+        }
+        return $out;
+    }
+
+    /** Entfernt einen fraglichen erkannten Eintrag (nur diese; Eingetragenes bleibt unantastbar). */
+    private function diaryDelete(string $id): string
+    {
+        $diary = $this->loadJson('Diary');
+        foreach ($diary as $i => $d) {
+            if ((int)$d['t'] . '|' . $d['key'] === $id) {
+                if (BWACHMeldung::diaryDoubt($d) === null) {
+                    return BWACHText::t('⛔ Only questionable detected entries can be removed.');
+                }
+                array_splice($diary, $i, 1);
+                $this->saveJson('Diary', $diary);
+                return BWACHText::t('🗑️ Log entry for "%s" removed.', (string)$d['name']);
+            }
+        }
+        return BWACHText::t('⛔ Log entry not found.');
+    }
+
     private function renderDiary(): string
     {
-        $diary = array_reverse($this->loadJson('Diary'));
-        if (!$diary) {
+        $found = $this->found();
+        $view  = $this->diaryView($found !== null ? $this->evaluateAll($found) : [], $this->now());
+        if (!$view) {
             return '<div style="padding:8px">' . BWACHText::t('ℹ️ No battery replacements recorded yet. The monitor detects them itself, or you enter them under "Acknowledge".') . '</div>';
         }
         $e = function ($s) { return htmlspecialchars((string)$s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); };
-        $body = '';
-        foreach (array_slice($diary, 0, self::MAX_DIARY_ROWS) as $d) {
-            $body .= '<tr><td>' . $e(date('d.m.Y H:i', (int)$d['t'])) . '</td><td>' . $e($d['name']) . '</td><td>'
-                . ($d['type'] === 'erkannt' ? BWACHText::t('🔎 detected') : BWACHText::t('✍️ entered')) . '</td><td>' . $e($d['note']) . '</td></tr>';
+        $body  = '';
+        $month = null;
+        foreach (array_slice($view, 0, self::MAX_DIARY_ROWS) as $d) {
+            if ($d['month'] !== $month) {
+                $month = $d['month'];
+                $body .= '<tr><th colspan="5" style="padding-top:10px">' . $e($month) . '</th></tr>';
+            }
+            $body .= '<tr' . ($d['doubt'] !== '' ? ' style="opacity:.6"' : '') . '><td>' . $e($d['when']) . '</td><td>' . $e($d['name']) . '</td><td>' . $e($d['place']) . '</td><td>'
+                . $e($d['short']) . ($d['doubt'] !== '' ? ' ⚠️ ' . $e($d['doubt']) : '') . '</td><td>'
+                . ($d['type'] === 'erkannt' ? BWACHText::t('🔎 detected') : BWACHText::t('✍️ entered')) . '</td></tr>';
         }
         return '<style>.bw{border-collapse:collapse;width:100%;font-size:14px}.bw th,.bw td{padding:4px 10px;text-align:left;border-bottom:1px solid rgba(128,128,128,.35)}</style>'
-            . '<table class="bw"><tr><th>' . BWACHText::t('When') . '</th><th>' . BWACHText::t('Device') . '</th><th>' . BWACHText::t('Entry type') . '</th><th>' . BWACHText::t('Note') . '</th></tr>' . $body . '</table>';
+            . '<table class="bw"><tr><th>' . BWACHText::t('When') . '</th><th>' . BWACHText::t('Device') . '</th><th>' . BWACHText::t('Location') . '</th><th>' . BWACHText::t('Battery') . '</th><th>' . BWACHText::t('Entry type') . '</th></tr>' . $body . '</table>';
     }
 
     // =====================================================================
@@ -2516,7 +2581,7 @@ class Batteriewaechter extends IPSModule
         $now      = $this->now();
         $settings = $this->deviceSettings();
         $rules    = $this->groupRules();
-        $diaryAll = $this->loadJson('Diary');
+        $diaryAll = BWACHMeldung::diaryClean($this->loadJson('Diary'));
         $retired  = $this->loadJson('Retired');
         $hist     = $this->loadJson('History');
         $lifeObs  = $this->loadJson('LifeObs');
@@ -3233,6 +3298,7 @@ class Batteriewaechter extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'WebPage', 'caption' => 'Also provide the tile as a web page (e.g. for IPSView or a wall tablet)'],
                 ['type' => 'ValidationTextBox', 'name' => 'WebUser', 'caption' => 'User name for the web page'],
                 ['type' => 'PasswordTextBox', 'name' => 'WebPassword', 'caption' => 'Password for the web page (required)'],
+                ['type' => 'CheckBox', 'name' => 'WebOwnBackground', 'caption' => 'Web page with its own background (for browser or wall tablet; off: transparent, e.g. in IPSView)'],
                 ['type' => 'Label', 'caption' => BWACHText::t('Address: http://<Symcon>:3777%s — the page is registered with the WebHook control of Symcon when switched on and removed when switched off. Without a password it stays locked.', $this->hookPath())],
                 ['type' => 'Label', 'caption' => 'Anyone allowed to see the tile can then also acknowledge. Switch off if the tile should only display. The tables "Action needed", "All devices" and "Battery log" are also available as variables below the instance in the object tree (can be placed in the WebFront via a link).'],
             ],

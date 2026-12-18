@@ -147,6 +147,13 @@
     /* Tagebuch */
     .bw-dia { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: .86em; padding: 2px 4px; }
     .bw-dia .d { opacity: .65; white-space: nowrap; }
+    .bw-log { width: 100%; border-collapse: collapse; font-size: .86em; }
+    .bw-log td { padding: 3px 8px; border-bottom: 1px solid rgba(128,128,128,.2); vertical-align: top; }
+    .bw-log .m td { font-weight: 600; padding-top: 10px; opacity: .85; border-bottom: none; }
+    .bw-log .d { opacity: .65; white-space: nowrap; }
+    .bw-log .n { cursor: pointer; text-decoration: underline dotted; }
+    .bw-log .q { opacity: .6; }
+    .bw-log .x { cursor: pointer; border: none; background: none; color: inherit; font-size: 1em; padding: 0 4px; }
 </style>
 
 <div class="bw-wrap" id="bw-root"></div>
@@ -173,6 +180,8 @@
     var bwLocalMsg = '';
     var bwSearch = '';
     var bwSearchFocus = false;
+    var bwDiaryKey = '';
+    var bwDiaryOld = false;
     var bwSearchEl = null;
     var bwGroup = false;
     try { bwGroup = window.localStorage.getItem('bw-group') === '1'; } catch (e) { /* Speicher gesperrt */ }
@@ -511,12 +520,50 @@
             root.appendChild(bwEl('div', 'bw-empty', T('No battery replacements recorded yet. The monitor detects them itself, or you enter them via “I replaced it”.')));
             return;
         }
-        var g = bwEl('div', 'bw-dia');
-        BW.diary.forEach(function (e) {
-            g.appendChild(bwEl('span', 'd', e.when));
-            g.appendChild(bwEl('span', '', e.name + ' (' + bwDiaryType(e.type) + ') — ' + e.note));
+        var place = bwActivePlace();
+        var list = BW.diary.filter(function (e) {
+            return (place === '' || e.place === place) && (bwDiaryKey === '' || e.key === bwDiaryKey);
         });
-        root.appendChild(g);
+        if (bwDiaryKey !== '') {
+            var back = bwEl('button', 'bw-chip', '✕ ' + T('Show all devices')); back.type = 'button';
+            back.onclick = function () { bwDiaryKey = ''; bwRender(); };
+            root.appendChild(back);
+        }
+        var older = list.filter(function (e) { return e.old; }).length;
+        if (!bwDiaryOld) { list = list.filter(function (e) { return !e.old; }); }
+        var tb = bwEl('table', 'bw-log');
+        var month = null;
+        list.forEach(function (e) {
+            if (e.month !== month) {
+                month = e.month;
+                var n = list.filter(function (x) { return x.month === month && !x.doubt; }).length;
+                var mr = bwEl('tr', 'm'); var mc = bwEl('td', '', month + ' · ' + T(n === 1 ? '%s replacement' : '%s replacements', n)); mc.colSpan = 6; mr.appendChild(mc); tb.appendChild(mr);
+            }
+            var tr = bwEl('tr', e.doubt ? 'q' : '');
+            tr.appendChild(bwEl('td', 'd', e.when));
+            var nm = bwEl('td', 'n', e.name); nm.title = T('Only this device');
+            nm.onclick = function () { bwDiaryKey = e.key; bwRender(); };
+            tr.appendChild(nm);
+            tr.appendChild(bwEl('td', 'd', e.place));
+            var bt = bwEl('td', '', e.short + (e.doubt ? ' ⚠️ ' + e.doubt : '')); bt.title = e.note;
+            tr.appendChild(bt);
+            var ty = bwEl('td', 'd', e.type === 'erkannt' ? '🔍' : '✋'); ty.title = bwDiaryType(e.type);
+            tr.appendChild(ty);
+            var xc = bwEl('td', '');
+            if (e.doubt && BW.allowAck) {
+                var xb = bwEl('button', 'x', '✕'); xb.type = 'button'; xb.title = T('Remove entry');
+                xb.onclick = function () { requestAction('diary_del', e.id); };
+                xc.appendChild(xb);
+            }
+            tr.appendChild(xc);
+            tb.appendChild(tr);
+        });
+        root.appendChild(tb);
+        if (older > 0) {
+            var mo = bwEl('button', 'bw-chip', bwDiaryOld ? T('Only the last 12 months') : T('Show older entries (%s)', older)); mo.type = 'button';
+            mo.onclick = function () { bwDiaryOld = !bwDiaryOld; bwRender(); };
+            root.appendChild(mo);
+        }
     }
 
     function bwRender() {

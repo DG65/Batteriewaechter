@@ -203,6 +203,40 @@ final class BWACHMeldung
     /** … und um mindestens so viele Prozentpunkte springt (Spannungsrauschen von 0,1 V bewegt die Kurve um bis zu 25). */
     public const DERIVED_MIN_JUMP = 40;
 
+    /** Eine frische Batterie zeigt nahezu voll an; ein Sprung, der darunter endet, ist Erholung (TRV nach Motorlauf, Kälte). */
+    public const REPLACE_MIN_PERCENT = 80;
+
+    /** Vorher/nachher eines Tagebucheintrags (neue Einträge speichern sie, alte stehen nur im Text). */
+    public static function diaryPercents(array $e): array
+    {
+        if (isset($e['p1'])) {
+            return [isset($e['p0']) ? (float)$e['p0'] : null, (float)$e['p1']];
+        }
+        if (preg_match('/(-?\d+(?:[.,]\d+)?)\s*%\D+?(-?\d+(?:[.,]\d+)?)\s*%/u', (string)($e['note'] ?? ''), $m)) {
+            return [(float)str_replace(',', '.', $m[1]), (float)str_replace(',', '.', $m[2])];
+        }
+        return [null, null];
+    }
+
+    /** Fraglicher erkannter Wechsel (Sprung endet unter der Grenze): Grund als Text, sonst null. Eingetragenes ist nie fraglich. */
+    public static function diaryDoubt(array $e): ?string
+    {
+        if (($e['type'] ?? '') !== 'erkannt') {
+            return null;
+        }
+        $to = self::diaryPercents($e)[1];
+        if ($to === null || $to >= self::REPLACE_MIN_PERCENT) {
+            return null;
+        }
+        return BWACHText::t('only up to %s %%, probably the battery recovering', BWACHLogik::num($to));
+    }
+
+    /** Tagebuch ohne fragliche Einträge — für Lebensdauer, Statistik und Prognose. */
+    public static function diaryClean(array $diary): array
+    {
+        return array_values(array_filter($diary, function ($e) { return self::diaryDoubt($e) === null; }));
+    }
+
     public static function detectReplacement(?array $prev, array $cur, int $jumpPct, bool $derived = false): ?string
     {
         if ($prev === null) {
@@ -215,7 +249,7 @@ final class BWACHMeldung
                 $jumpPct = 1000;
             }
         }
-        if ($prev['p'] !== null && $cur['p'] !== null && $cur['p'] - $prev['p'] >= $jumpPct) {
+        if ($prev['p'] !== null && $cur['p'] !== null && $cur['p'] - $prev['p'] >= $jumpPct && $cur['p'] >= self::REPLACE_MIN_PERCENT) {
             return BWACHText::t('Percentage jumped from %s %% to %s %%', BWACHLogik::num((float)$prev['p']), BWACHLogik::num((float)$cur['p']));
         }
         if ($prev['f'] === true && $cur['f'] === false) {

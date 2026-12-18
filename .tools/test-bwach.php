@@ -745,10 +745,14 @@ check('Befunde: leer / schwach / still, Datenqualität löst nichts aus', BWACHM
     && BWACHMeldung::problems(['status' => 'schwach', 'funk' => 'aktiv']) === ['schwach'] && BWACHMeldung::problems(['status' => 'ok', 'funk' => 'aktiv', 'quality' => ['veraltet']]) === []);
 // Wechselerkennung
 check('Wechsel: 15 % → 100 % erkannt', BWACHMeldung::detectReplacement(['p' => 15.0, 'f' => null], ['p' => 100.0, 'f' => null], 25) !== null);
-check('Wechsel: Sprung genau 25 Punkte erkannt, 24 nicht', BWACHMeldung::detectReplacement(['p' => 40.0, 'f' => null], ['p' => 65.0, 'f' => null], 25) !== null && BWACHMeldung::detectReplacement(['p' => 40.0, 'f' => null], ['p' => 64.0, 'f' => null], 25) === null);
+check('Wechsel: Sprung genau 25 Punkte erkannt, 24 nicht', BWACHMeldung::detectReplacement(['p' => 60.0, 'f' => null], ['p' => 85.0, 'f' => null], 25) !== null && BWACHMeldung::detectReplacement(['p' => 60.0, 'f' => null], ['p' => 84.0, 'f' => null], 25) === null);
+check('Wechsel nur bis mindestens 80 %: 11 → 37 % (TRV-Erholung) nein, 73 → 100 % ja, 55 → 80 % ja, 55 → 79 % nein', BWACHMeldung::detectReplacement(['p' => 11.0, 'f' => null], ['p' => 37.0, 'f' => null], 25) === null && BWACHMeldung::detectReplacement(['p' => 73.0, 'f' => null], ['p' => 100.0, 'f' => null], 25) !== null && BWACHMeldung::detectReplacement(['p' => 50.0, 'f' => null], ['p' => 80.0, 'f' => null], 25) !== null && BWACHMeldung::detectReplacement(['p' => 50.0, 'f' => null], ['p' => 79.0, 'f' => null], 25) === null);
+check('Fraglich: alter erkannter Eintrag „von 11 % auf 37 %“ ja, „0 % auf 100 %“ nein, eingetragen nie', BWACHMeldung::diaryDoubt(['type' => 'erkannt', 'note' => 'Prozentwert sprang von 11 % auf 37 %']) !== null && BWACHMeldung::diaryDoubt(['type' => 'erkannt', 'note' => 'Prozentwert sprang von 0 % auf 100 %']) === null && BWACHMeldung::diaryDoubt(['type' => 'erkannt', 'note' => 'Percentage jumped from 7,5 % to 79,9 %']) !== null && BWACHMeldung::diaryDoubt(['type' => 'eingetragen', 'note' => 'von 11 % auf 37 %']) === null && BWACHMeldung::diaryDoubt(['type' => 'erkannt', 'note' => '„Batterie schwach“-Flag wurde zurückgesetzt']) === null);
+check('Neue Einträge: vorher/nachher gespeichert gehen vor dem Text', BWACHMeldung::diaryPercents(['p0' => 11.0, 'p1' => 90.0, 'note' => 'von 1 % auf 2 %']) === [11.0, 90.0] && BWACHMeldung::diaryDoubt(['type' => 'erkannt', 'p0' => 11.0, 'p1' => 90.0, 'note' => 'von 1 % auf 2 %']) === null);
+check('Lebensdauer/Statistik ohne fragliche Einträge', count(BWACHMeldung::diaryClean([['type' => 'erkannt', 'note' => 'von 11 % auf 37 %'], ['type' => 'erkannt', 'note' => 'von 0 % auf 100 %'], ['type' => 'eingetragen', 'note' => 'x']])) === 2);
 check('Wechsel: Flag „schwach“ → „ok“ erkannt', BWACHMeldung::detectReplacement(['p' => null, 'f' => true], ['p' => null, 'f' => false], 25) !== null);
 check('Wechsel: Flag „schwach“ → „ok“ bei gleich niedrigem Prozentwert ist kein Wechsel', BWACHMeldung::detectReplacement(['p' => 13.0, 'f' => true], ['p' => 13.0, 'f' => false], 25) === null);
-check('Wechsel: Flag zurück mit Anstieg genau Schwelle zählt, eins darunter nicht', BWACHMeldung::detectReplacement(['p' => 13.0, 'f' => true], ['p' => 38.0, 'f' => false], 25) !== null && BWACHMeldung::detectReplacement(['p' => 13.0, 'f' => true], ['p' => 37.0, 'f' => false], 25) === null);
+check('Wechsel: Flag zurück mit Anstieg genau Schwelle zählt, eins darunter nicht', BWACHMeldung::detectReplacement(['p' => 55.0, 'f' => true], ['p' => 80.0, 'f' => false], 25) !== null && BWACHMeldung::detectReplacement(['p' => 55.0, 'f' => true], ['p' => 79.0, 'f' => false], 25) === null);
 check('Wechsel: Flag zurück ohne früheren Prozentwert zählt weiter', BWACHMeldung::detectReplacement(['p' => null, 'f' => true], ['p' => 13.0, 'f' => false], 25) !== null);
 check('Wechsel: Flag bleibt „schwach“ (ohne Prozentwert) ist kein Wechsel', BWACHMeldung::detectReplacement(['p' => null, 'f' => true], ['p' => null, 'f' => true], 25) === null);
 $wx = function (int $mode, array $p, array $c) { $m = freshModule(['ReplaceDetect' => $mode]); $m->Search(); $m->Check(); $before = count(json_decode($m->GetValue('Diary'), true) ?: []); $ls = json_decode($m->GetValue('LastSeen'), true) ?: []; $k = array_key_first($ls); $ls[$k]['p'] = $p['p']; $ls[$k]['f'] = $p['f']; $m->SetValue('LastSeen', json_encode($ls)); return [$m, $k, $before]; };
@@ -1362,7 +1366,7 @@ $GLOBALS['OBJ'][1141]['var']['value'] = 100;  // Batterie getauscht
 $m->Check();
 $diary = json_decode($m->GetValue('Diary'), true);
 check('Sprung 12 % → 100 % ergibt einen erkannten Wechsel im Tagebuch', count($diary) === 1 && $diary[0]['type'] === 'erkannt' && strpos($diary[0]['note'], '12 % auf 100 %') !== false, json_encode($diary, JSON_UNESCAPED_UNICODE));
-check('Tagebuch-Tabelle zeigt Datum TT.MM.JJJJ, Gerät, „erkannt“', (bool)preg_match('/\d\d\.\d\d\.\d{4} \d\d:\d\d<\/td><td>Rauchmelder Heizung<\/td><td>🔎 erkannt/u', $m->GetValue('TableDiary')));
+check('Tagebuch-Tabelle zeigt Datum TT.MM.JJJJ, Gerät, „erkannt“', (bool)preg_match('/\d\d\.\d\d\.\d{4}<\/td><td>Rauchmelder Heizung<\/td><td>[^<]*<\/td><td>[^<]*<\/td><td>🔎 erkannt/u', $m->GetValue('TableDiary')) && strpos($m->GetValue('TableDiary'), '<th colspan="5"') !== false, $m->GetValue('TableDiary'));
 $m->Check();
 check('Nach dem Wechsel ist der alte Meldezustand des Geräts gelöscht', !isset(json_decode($m->GetValue('NotifyState'), true)['114']), $m->GetValue('NotifyState'));
 check('Weitere Prüfung erzeugt keinen zweiten Eintrag', count(json_decode($m->GetValue('Diary'), true)) === 1);
@@ -1620,7 +1624,7 @@ chk('Sortierzeile fehlt in Einkauf, Statistik und Tagebuch', (function(){ click(
 click(function(e){ return e.className.indexOf('bw-chip')===0 && e.children[0] && e.children[0].textContent==='⏳ bald leer'; });
 chk('Filter „bald leer“ zeigt nur Geräte mit Prognose-Warnung', texts(global.ROOT).indexOf('Beta')>=0 && texts(global.ROOT).indexOf('Gamma')<0 && texts(global.ROOT).indexOf('Alpha <b>')<0);
 click(function(e){ return e.textContent==='📓 Tagebuch'; });
-chk('Tagebuch-Ansicht zeigt Einträge', texts(global.ROOT).indexOf('07.10.2026')>=0 && texts(global.ROOT).indexOf('erkannt')>=0);
+chk('Tagebuch-Ansicht zeigt Einträge', texts(global.ROOT).indexOf('07.10.2026')>=0 && texts(global.ROOT).indexOf('Wechsel')>=0);
 P.devices=[]; P.summary.total=0; handleMessage(P); click(function(e){ return e.className.indexOf('bw-chip')===0 && e.children[0] && e.children[0].textContent==='Alle'; });
 chk('Ohne Geräte: ehrlicher Leer-Text', texts(global.ROOT).indexOf('noch keine Geräte überwacht')>=0);
 P.devices=[P.devices[0]]; 
@@ -2494,7 +2498,7 @@ check('hasAction: Standard 0/0 keine, Aktion >0 ja, benutzerdefiniert 1 = keine 
 check('Regel „Sensor enthält“ trifft nur den Sensornamen, nicht den Instanznamen', BWACHLogik::ruleMatches(['Kind' => 'sensor', 'Pattern' => 'soil'], ['name' => 'Gateway › Soil 1', 'place' => 'Garten', 'module' => 'Froggit', 'sensor' => 'Soil 1']) && !BWACHLogik::ruleMatches(['Kind' => 'sensor', 'Pattern' => 'gateway'], ['name' => 'Gateway › Soil 1', 'place' => 'Garten', 'module' => 'Froggit', 'sensor' => 'Soil 1']) && !BWACHLogik::ruleMatches(['Kind' => 'sensor', 'Pattern' => 'soil'], ['name' => 'Gateway', 'place' => '', 'module' => 'Froggit']));
 // Wechselerkennung bei aus der Spannung berechneten Werten (Forum: Rainer, HomeMatic schwankt um 0,1 V)
 $dPrev = ['p' => 40.0, 'f' => null];
-check('Berechnet: 40 → 65 % (0,1 V Rauschen) ist kein Wechsel, gemessen schon (Sprung ≥ Schwelle)', BWACHMeldung::detectReplacement($dPrev, ['p' => 65.0, 'f' => null], 25, true) === null && BWACHMeldung::detectReplacement($dPrev, ['p' => 65.0, 'f' => null], 25, false) !== null);
+check('Berechnet: 40 → 65 % (0,1 V Rauschen) ist kein Wechsel, gemessen schon (Sprung ≥ Schwelle)', BWACHMeldung::detectReplacement($dPrev, ['p' => 65.0, 'f' => null], 25, true) === null && BWACHMeldung::detectReplacement(['p' => 60.0, 'f' => null], ['p' => 85.0, 'f' => null], 25, false) !== null);
 check('Berechnet: 40 → 85 % (neue Zelle, 1,5 V) ist ein Wechsel', BWACHMeldung::detectReplacement($dPrev, ['p' => 85.0, 'f' => null], 25, true) !== null);
 check('Berechnet: 10 → 70 % ist kein Wechsel (unter 80 %), 10 → 95 % schon', BWACHMeldung::detectReplacement(['p' => 10.0, 'f' => null], ['p' => 70.0, 'f' => null], 25, true) === null && BWACHMeldung::detectReplacement(['p' => 10.0, 'f' => null], ['p' => 95.0, 'f' => null], 25, true) !== null);
 check('Berechnet: 55 → 85 % (Sprung 30) ist kein Wechsel, gemessen schon', BWACHMeldung::detectReplacement(['p' => 55.0, 'f' => null], ['p' => 85.0, 'f' => null], 25, true) === null && BWACHMeldung::detectReplacement(['p' => 55.0, 'f' => null], ['p' => 85.0, 'f' => null], 25, false) !== null);
@@ -3314,6 +3318,34 @@ $_POST = ['ident' => 'SetValue', 'value' => '1']; $m0 = $mh->GetValue('Meta'); $
 check('Unbekannter Befehl über die Seite wird nicht ausgeführt', $mh->GetValue('Meta') === $m0);
 $mh->props['WebPage'] = false; $mh->ApplyChanges(); $_SERVER['REQUEST_METHOD'] = 'GET'; $_POST = [];
 check('Webseite wieder aus: Hook entfernt, Seite antwortet nicht mehr', $hookOf() === ['/hook/fremd' => 1] && strpos($mh->hook(), 'ausgeschaltet') !== false);
+check('Webseite durchsichtig (Standard): kein eigener Hintergrund, Kachelfläche durchsichtig', strpos($page, 'padding:0;background:transparent;') !== false && strpos($page, '.bw-wrap{background:transparent!important}') !== false);
+$mh->props['WebPage'] = true; $mh->props['WebOwnBackground'] = true; $_SERVER = ['REQUEST_METHOD' => 'GET', 'PHP_AUTH_USER' => 'bw', 'PHP_AUTH_PW' => 'geheim']; $_GET = []; $pg2 = $mh->hook();
+check('Webseite mit eigenem Hintergrund: dunkle Fläche, Kachel behält ihre Farbe', strpos($pg2, 'background:#1e1e1e') !== false && strpos($pg2, '.bw-wrap{background:transparent') === false);
+// Tagebuch: fragliche Einträge
+$T0 = $GLOBALS['CLOCK'];
+$mh->SetValue('Diary', json_encode([
+    ['t' => $T0 - 400 * 86400, 'key' => '114', 'name' => 'Alt', 'type' => 'eingetragen', 'note' => 'von Hand'],
+    ['t' => $T0 - 5 * 86400, 'key' => '114', 'name' => 'TRV Kind', 'type' => 'erkannt', 'note' => 'Prozentwert sprang von 11 % auf 37 %'],
+    ['t' => $T0 - 2 * 86400, 'key' => '115', 'name' => 'Sensor Küche', 'type' => 'erkannt', 'note' => 'Prozentwert sprang von 0 % auf 100 %'],
+]));
+$mh->Check(); $pl = json_decode(end($mh->visUpdates), true); $dv = $pl['diary'];
+check('Kachel-Tagebuch: neueste zuerst, kurz „0 → 100 %“, Monat, fraglicher Eintrag mit Grund, alter Eintrag als „alt“', $dv[0]['short'] === '0 → 100 %' && $dv[0]['doubt'] === '' && $dv[1]['short'] === '11 → 37 %' && strpos($dv[1]['doubt'], 'Erholung') !== false && $dv[2]['old'] === true && $dv[1]['old'] === false && preg_match('/^[A-Za-zäöüÄÖÜ]+ \d{4}$/u', $dv[0]['month']), json_encode($dv, JSON_UNESCAPED_UNICODE));
+$mh->RequestAction('diary_del', $dv[0]['id']);
+check('Sicherer Eintrag lässt sich nicht entfernen', count(json_decode($mh->GetValue('Diary'), true)) === 3 && strpos(json_decode($mh->GetValue('Meta'), true)['ack']['m'], 'nur bei fraglichen') !== false);
+$mh->RequestAction('diary_del', $dv[2]['id']);
+check('Eingetragener Eintrag lässt sich nicht entfernen', count(json_decode($mh->GetValue('Diary'), true)) === 3);
+$mh->props['TileAllowAck'] = false; $mh->RequestAction('diary_del', $dv[1]['id']);
+check('Quittieren aus der Kachel aus: auch kein Entfernen', count(json_decode($mh->GetValue('Diary'), true)) === 3);
+$mh->props['TileAllowAck'] = true; $mh->RequestAction('diary_del', $dv[1]['id']);
+check('Fraglicher Eintrag wird entfernt, die anderen bleiben', array_column(json_decode($mh->GetValue('Diary'), true), 'name') === ['Alt', 'Sensor Küche'] && strpos(json_decode($mh->GetValue('Meta'), true)['ack']['m'], 'entfernt') !== false);
+$mh->SetValue('Diary', json_encode([
+    ['t' => $T0 - 300 * 86400, 'key' => '114', 'name' => 'Rauchmelder', 'type' => 'erkannt', 'note' => 'von 0 % auf 100 %'],
+    ['t' => $T0 - 100 * 86400, 'key' => '114', 'name' => 'Rauchmelder', 'type' => 'erkannt', 'note' => 'von 11 % auf 37 %'],
+    ['t' => $T0 - 1 * 86400, 'key' => '114', 'name' => 'Rauchmelder', 'type' => 'erkannt', 'note' => 'von 0 % auf 100 %'],
+]));
+$rfE = new ReflectionMethod($mh, 'evaluateAll'); $rfE->setAccessible(true); $rfV = new ReflectionMethod($mh, 'views'); $rfV->setAccessible(true);
+$vw = $rfV->invoke($mh, $rfE->invoke($mh, json_decode($mh->ReadAttributeString('Found'), true)), $T0);
+check('Lebensdauer überspringt den fraglichen Wechsel (299 Tage statt 200 + 99)', ($vw['life']['114']['days'] ?? null) === [299.0], json_encode($vw['life']['114'] ?? null));
 $_SERVER = []; $GLOBALS['INSTS'][$WH] = [];
 
 

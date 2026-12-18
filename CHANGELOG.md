@@ -3,7 +3,15 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
-## [0.22.0] - 2026-12-18
+## [0.22.1] - 2026-12-18
+
+### Changed
+- **Wechselerkennung:** Ein Prozentsprung zählt nur noch als Batteriewechsel, wenn der neue Wert mindestens 80 % erreicht. Ein Sprung, der darunter endet (z. B. Thermostat 11 → 37 %), ist Erholung der Batterie nach Motorlauf oder Kälte, kein Wechsel.
+- **Tagebuch aufgeräumt** (Kachel und Tabelle): nach Monat gruppiert mit Zahl der Wechsel, kurze Schreibweise „11 → 37 %“, Ort, ✋ eingetragen / 🔍 erkannt; der Ortsfilter gilt auch fürs Tagebuch, ein Klick auf ein Gerät zeigt nur dessen Wechsel; die letzten 12 Monate, ältere auf Wunsch.
+- **Fragliche Einträge:** Bisher erkannte Wechsel unter 80 % bleiben stehen, sind mit ⚠️ und Grund markiert, zählen nicht mehr für Lebensdauer, Statistik und Prognose und lassen sich mit ✕ entfernen. Eingetragenes bleibt unantastbar.
+- **Webseite durchsichtig:** Die Kachel als Webseite hat standardmäßig keinen eigenen Hintergrund (z. B. in IPSView); ein Schalter gibt ihr für Browser oder Wandtablet ihren Hintergrund zurück.
+
+ - 2026-12-18
 
 ### Added
 - **Kachel als Webseite** (z. B. für IPSView oder ein Wandtablet), standardmäßig aus: dieselbe Kachel mit allen Bedienmöglichkeiten unter `/hook/batteriewaechter<InstanzID>`, geschützt mit Benutzername und Passwort (Pflicht). Eintrag im WebHook-Control nur, solange der Schalter an ist; nur die Knöpfe der Kachel sind über die Seite erlaubt.
