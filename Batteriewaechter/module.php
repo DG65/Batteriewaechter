@@ -106,7 +106,7 @@ class Batteriewaechter extends IPSModule
         $this->RegisterPropertyBoolean('WebPage', false);
         $this->RegisterPropertyString('WebUser', '');
         $this->RegisterPropertyString('WebPassword', '');
-        $this->RegisterPropertyBoolean('WebOwnBackground', false);
+        $this->RegisterPropertyInteger('WebBackground', -1);
         $this->RegisterPropertyString('FormLayout', '[]');
         $this->RegisterPropertyBoolean('NameSearch', false);
         $this->RegisterPropertyString('ManualVariables', '[]');
@@ -798,6 +798,25 @@ class Batteriewaechter extends IPSModule
     }
 
     /** Die Kachel als eigene Seite: GET = Seite (oder ?data=1 die Daten), POST ident/value = Knopf der Kachel. */
+    /**
+     * Hintergrund der Webseite: Url-Zusatz ?bg= (Hex oder "transparent") vor der Farbe im Formular.
+     * null = keine Angabe, die Seite behält den Kachelhintergrund.
+     */
+    private function webBackground(string $param, int $color): ?string
+    {
+        $param = strtolower(trim($param));
+        if ($param === 'transparent') {
+            return 'transparent';
+        }
+        if (preg_match('/^#?([0-9a-f]{6}|[0-9a-f]{3})$/', $param, $m)) {
+            return '#' . $m[1];
+        }
+        if ($color >= 0 && $color <= 0xFFFFFF) {
+            return sprintf('#%06x', $color);
+        }
+        return null;
+    }
+
     protected function ProcessHookData()
     {
         if (!$this->ReadPropertyBoolean('WebPage')) {
@@ -833,11 +852,14 @@ class Batteriewaechter extends IPSModule
             return;
         }
         header('Content-Type: text/html; charset=utf-8');
-        // Standard durchsichtig (IPSView-Hintergrund scheint durch); eigener Hintergrund für Browser und Wandtablet
-        $bg = !$this->ReadPropertyBoolean('WebOwnBackground') ? 'transparent' : ($this->ReadPropertyBoolean('LightTheme') ? '#e8e8e8' : '#1e1e1e');
+        $bg = $this->webBackground(isset($_GET['bg']) ? (string) $_GET['bg'] : '', $this->ReadPropertyInteger('WebBackground'));
+        $own = $bg === null;
+        if ($own) {
+            $bg = $this->ReadPropertyBoolean('LightTheme') ? '#e8e8e8' : '#1e1e1e';
+        }
         echo '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<title>' . htmlspecialchars(IPS_GetName($this->InstanceID), ENT_QUOTES, 'UTF-8') . '</title>'
-            . '<style>html,body{margin:0;padding:0;background:' . $bg . ';font-family:-apple-system,"Segoe UI",Roboto,sans-serif}' . ($this->ReadPropertyBoolean('WebOwnBackground') ? '' : '.bw-wrap{background:transparent!important}') . '</style>'
+            . '<style>html,body{margin:0;padding:0;background:' . $bg . ';font-family:-apple-system,"Segoe UI",Roboto,sans-serif}' . ($own ? '' : '.bw-wrap{background:transparent!important}') . '</style>'
             . '<script>'
             . 'function bwPost(i,v){var b=new URLSearchParams();b.append("ident",i);b.append("value",v);'
             . 'return fetch(location.pathname,{method:"POST",body:b,credentials:"same-origin"}).then(function(r){return r.json();}).then(function(d){handleMessage(d);});}'
@@ -3298,7 +3320,8 @@ class Batteriewaechter extends IPSModule
                 ['type' => 'CheckBox', 'name' => 'WebPage', 'caption' => 'Also provide the tile as a web page (e.g. for IPSView or a wall tablet)'],
                 ['type' => 'ValidationTextBox', 'name' => 'WebUser', 'caption' => 'User name for the web page'],
                 ['type' => 'PasswordTextBox', 'name' => 'WebPassword', 'caption' => 'Password for the web page (required)'],
-                ['type' => 'CheckBox', 'name' => 'WebOwnBackground', 'caption' => 'Web page with its own background (for browser or wall tablet; off: transparent, e.g. in IPSView)'],
+                ['type' => 'SelectColor', 'name' => 'WebBackground', 'caption' => 'Background colour of the web page (e.g. the colour of the IPSView page; none: tile background)', 'allowTransparent' => true],
+                ['type' => 'Label', 'caption' => 'Per address: append ?bg=2D2D2D (or ?bg=transparent) to the web page address; this takes precedence over the colour above.'],
                 ['type' => 'Label', 'caption' => BWACHText::t('Address: http://<Symcon>:3777%s — the page is registered with the WebHook control of Symcon when switched on and removed when switched off. Without a password it stays locked.', $this->hookPath())],
                 ['type' => 'Label', 'caption' => 'Anyone allowed to see the tile can then also acknowledge. Switch off if the tile should only display. The tables "Action needed", "All devices" and "Battery log" are also available as variables below the instance in the object tree (can be placed in the WebFront via a link).'],
             ],

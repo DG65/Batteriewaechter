@@ -3,6 +3,11 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.22.2] - 2026-12-18
+
+### Changed
+- **Hintergrund der Webseite:** Das Web-Element von IPSView hat keine eigene Farbe und zeigt eine durchsichtige Seite weiß (live gesehen). Statt des Schalters „eigener Hintergrund“ gibt es jetzt eine **Hintergrundfarbe der Webseite** (z. B. die Farbe der IPSView-Seite); ohne Farbe hat die Seite wieder den Kachelhintergrund. Je Adresse geht `?bg=2D2D2D` oder `?bg=transparent`, das geht der Formularfarbe vor. Nur Hex-Farben werden angenommen.
+
 ## [0.22.1] - 2026-12-18
 
 ### Changed

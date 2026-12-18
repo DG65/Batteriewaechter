@@ -3318,9 +3318,18 @@ $_POST = ['ident' => 'SetValue', 'value' => '1']; $m0 = $mh->GetValue('Meta'); $
 check('Unbekannter Befehl über die Seite wird nicht ausgeführt', $mh->GetValue('Meta') === $m0);
 $mh->props['WebPage'] = false; $mh->ApplyChanges(); $_SERVER['REQUEST_METHOD'] = 'GET'; $_POST = [];
 check('Webseite wieder aus: Hook entfernt, Seite antwortet nicht mehr', $hookOf() === ['/hook/fremd' => 1] && strpos($mh->hook(), 'ausgeschaltet') !== false);
-check('Webseite durchsichtig (Standard): kein eigener Hintergrund, Kachelfläche durchsichtig', strpos($page, 'padding:0;background:transparent;') !== false && strpos($page, '.bw-wrap{background:transparent!important}') !== false);
-$mh->props['WebPage'] = true; $mh->props['WebOwnBackground'] = true; $_SERVER = ['REQUEST_METHOD' => 'GET', 'PHP_AUTH_USER' => 'bw', 'PHP_AUTH_PW' => 'geheim']; $_GET = []; $pg2 = $mh->hook();
-check('Webseite mit eigenem Hintergrund: dunkle Fläche, Kachel behält ihre Farbe', strpos($pg2, 'background:#1e1e1e') !== false && strpos($pg2, '.bw-wrap{background:transparent') === false);
+check('Webseite ohne Farbangabe: Kachelhintergrund, Kachel behält ihre Farbe', strpos($page, 'padding:0;background:#1e1e1e;') !== false && strpos($page, '.bw-wrap{background:transparent') === false);
+$mh->props['WebPage'] = true; $mh->props['WebBackground'] = 0x2D2D2D; $_SERVER = ['REQUEST_METHOD' => 'GET', 'PHP_AUTH_USER' => 'bw', 'PHP_AUTH_PW' => 'geheim']; $_GET = []; $pg2 = $mh->hook();
+check('Farbe im Formular: Seite in dieser Farbe, Kachelfläche durchsichtig', strpos($pg2, 'padding:0;background:#2d2d2d;') !== false && strpos($pg2, '.bw-wrap{background:transparent!important}') !== false);
+$_GET = ['bg' => '232323']; $pg3 = $mh->hook();
+check('Farbe in der Adresse geht der Formularfarbe vor', strpos($pg3, 'background:#232323;') !== false && strpos($pg3, '#2d2d2d') === false);
+$_GET = ['bg' => 'transparent']; $pg3 = $mh->hook();
+check('?bg=transparent: Seite durchsichtig', strpos($pg3, 'padding:0;background:transparent;') !== false);
+$_GET = ['bg' => 'red;}</style><script>']; $pg3 = $mh->hook();
+check('Ungültige Farbe in der Adresse wird ignoriert (kein Einschleusen), Formularfarbe gilt', strpos($pg3, 'background:#2d2d2d;') !== false && strpos($pg3, 'red;}') === false);
+$_GET = ['bg' => 'ABC']; $pg3 = $mh->hook();
+check('Kurzform mit drei Stellen wird angenommen', strpos($pg3, 'background:#abc;') !== false);
+$mh->props['WebBackground'] = -1; $_GET = [];
 // Tagebuch: fragliche Einträge
 $T0 = $GLOBALS['CLOCK'];
 $mh->SetValue('Diary', json_encode([

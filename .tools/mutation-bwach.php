@@ -565,7 +565,11 @@ $mutations = [
     ['module.php', "\$life = BWACHPrognose::lifetimes(BWACHMeldung::diaryClean(\$this->loadJson('Diary')));", "\$life = BWACHPrognose::lifetimes(\$this->loadJson('Diary'));", 'Lebensdauer zählt fragliche Wechsel'],
     ['module.php', "                if (BWACHMeldung::diaryDoubt(\$d) === null) {\n                    return", "                if (false) {\n                    return", 'Tagebuch: sichere Einträge entfernbar'],
     ['module.php', "            \$meta['ack'] = ['m' => \$this->ReadPropertyBoolean('TileAllowAck') ? \$this->diaryDelete((string)\$Value)", "            \$meta['ack'] = ['m' => true ? \$this->diaryDelete((string)\$Value)", 'Tagebuch: Entfernen trotz Kachelsperre'],
-    ['module.php', "        \$bg = !\$this->ReadPropertyBoolean('WebOwnBackground') ? 'transparent'", "        \$bg = false ? 'transparent'", 'Webseite: nie durchsichtig'],
+    ['module.php', "        if (\$param === 'transparent') {", "        if (false) {", 'Webseite: ?bg=transparent wirkungslos'],
+    ['module.php', "        if (preg_match('/^#?([0-9a-f]{6}|[0-9a-f]{3})\$/', \$param, \$m)) {", "        if (preg_match('/([0-9a-z;}<>\\/]+)/', \$param, \$m)) {", 'Webseite: Farbe aus der Adresse ungeprüft'],
+    ['module.php', "        if (\$color >= 0 && \$color <= 0xFFFFFF) {", "        if (\$color >= -1 && \$color <= 0xFFFFFF) {", 'Webseite: keine Farbe gilt als Farbe'],
+    ['module.php', "        \$bg = \$this->webBackground(isset(\$_GET['bg']) ? (string) \$_GET['bg'] : '', ", "        \$bg = \$this->webBackground('', ", 'Webseite: Adresszusatz wirkungslos'],
+    ['module.php', "(\$own ? '' : '.bw-wrap{background:transparent!important}')", "('')", 'Webseite: Kachelfläche nicht durchsichtig'],
 ];
 
 $tmpBase = sys_get_temp_dir() . '/bwach-mut-' . getmypid();
