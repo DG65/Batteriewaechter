@@ -677,6 +677,37 @@ $rb5 = BWACHMeldung::decide([], $cur(['x' => [['leer'], false]]), $base + 600, $
 check('Sperre: Verschlechterung schwach → leer wird sofort gemeldet', $rb5['events']['neu'] === ['x']);
 $rb6 = BWACHMeldung::decide([], $cur(['y' => [['schwach'], false]]), $base + 600, $P0 + ['recent' => $rb['recent']]);
 check('Sperre: gilt nur für dasselbe Gerät', $rb6['events']['neu'] === ['y']);
+// Pingpong leer/schwach (live 25.12.2026, TRV mit fast leerer Batterie): höchstens eine Meldung am Tag
+$pp = function (array $seq, bool $crit = false, array $P = []) use ($cur, $base, $P0) {
+    $st = []; $rc = []; $ev = ['neu' => 0, 'eskalation' => 0, 'first' => null]; $t = $base;
+    foreach ($seq as $probs) {
+        $c = $probs === null ? [] : $cur(['x' => [$probs, $crit]]);
+        $res = BWACHMeldung::decide($st, $c, $t, $P + $P0 + ['recent' => $rc]);
+        $st = $res['state']; $rc = json_decode(json_encode($res['recent']), true);
+        if ($res['events']['neu']) { $ev['neu']++; $ev['first'] = $ev['first'] ?? $probs; }
+        $ev['eskalation'] += count($res['events']['eskalation']);
+        $t += 300;
+    }
+    return $ev;
+};
+$seq = []; for ($i = 0; $i < 280; $i++) { $seq[] = $i % 2 ? ['schwach'] : ['leer']; }
+$e = $pp($seq);
+check('Pingpong leer/schwach alle 5 min über 23 h: genau eine Meldung „leer“', $e['neu'] === 1 && $e['first'] === ['leer'], json_encode($e));
+$seq = []; for ($i = 0; $i < 280; $i++) { $seq[] = $i % 2 ? ['leer'] : ['schwach']; }
+$e = $pp($seq);
+check('Pingpong mit schwach zuerst: eine Meldung „schwach“, dann eine „leer“', $e['neu'] === 2 && $e['first'] === ['schwach'], json_encode($e));
+$seq = []; for ($i = 0; $i < 280; $i++) { $seq[] = [['leer'], null, ['schwach'], null][$i % 4]; }
+$e = $pp($seq);
+check('Pingpong mit Befund kurz weg (100 %) dazwischen: genau eine Meldung', $e['neu'] === 1, json_encode($e));
+$seq = []; for ($i = 0; $i < 280; $i++) { $seq[] = $i % 2 ? ['schwach'] : ['leer']; } $seq[140] = ['leer', 'still'];
+$e = $pp($seq);
+check('Pingpong: ein zusätzlicher anderer Befund (Funkstille) wird weiter gemeldet', $e['neu'] === 2, json_encode($e));
+$seq = []; for ($i = 0; $i < 320; $i++) { $seq[] = $i % 2 ? ['schwach'] : ['leer']; }
+$e = $pp($seq, true);
+check('Pingpong bei kritischem Gerät: Eskalation kommt trotz Wechsel (einmal)', $e['eskalation'] === 1, json_encode($e));
+$rl = BWACHMeldung::recentLoad(['x' => ['t' => $base, 'probs' => ['leer']], 'y' => ['t' => $base - 90000, 'probs' => ['schwach']]], $base + 60);
+check('Sperre im alten Format wird übernommen, Abgelaufenes verworfen', $rl === ['x' => ['leer' => $base]], json_encode($rl));
+check('„leer“ deckt „schwach“, nicht umgekehrt', BWACHMeldung::uncovered(['schwach'], ['leer']) === [] && BWACHMeldung::uncovered(['leer'], ['schwach']) === ['leer']);
 $r = BWACHMeldung::decide([], $cur(['a' => [['leer'], false]]), $base, $P0);
 check('Erster Befund → eine „neu“-Meldung', $r['events']['neu'] === ['a'] && $r['events']['erinnerung'] === []);
 $s = $r['state'];
@@ -1370,6 +1401,13 @@ check('Tagebuch-Tabelle zeigt Datum TT.MM.JJJJ, Gerät, „erkannt“', (bool)pr
 $m->Check();
 check('Nach dem Wechsel ist der alte Meldezustand des Geräts gelöscht', !isset(json_decode($m->GetValue('NotifyState'), true)['114']), $m->GetValue('NotifyState'));
 check('Weitere Prüfung erzeugt keinen zweiten Eintrag', count(json_decode($m->GetValue('Diary'), true)) === 1);
+$stW = json_decode($m->GetValue('Diary'), true)[0]['st'] ?? null;
+$GLOBALS['OBJ'][1141]['var']['value'] = 4; $GLOBALS['CLOCK'] += 600; $m->Check();   // fällt gleich wieder ab: war kein Wechsel
+$dyF = json_decode($m->GetValue('Diary'), true);
+check('Rückfall im Modul: Eintrag bekommt den Rückfallwert und ist fraglich, Meldezustand kommt zurück', count($dyF) === 1 && ($dyF[0]['fell'] ?? null) == 4 && !isset($dyF[0]['st']) && is_array($stW) && (json_decode($m->GetValue('NotifyState'), true)['114']['since'] ?? null) === $stW['since'] && $stW['since'] <= $GLOBALS['CLOCK'] - 600, json_encode($dyF, JSON_UNESCAPED_UNICODE));
+$GLOBALS['OBJ'][1141]['var']['value'] = 100; $GLOBALS['CLOCK'] += 600; $m->Check();
+check('Rückfall: erneuter Sprung binnen 3 Tagen ergibt keinen neuen Eintrag und lässt den Meldezustand stehen', count(json_decode($m->GetValue('Diary'), true)) === 1 && isset(json_decode($m->GetValue('NotifyState'), true)['114']));
+$GLOBALS['OBJ'][1141]['var']['value'] = 100;
 // Flag-Wechsel (Sensor Vorrat: Flag schwach → ok)
 $GLOBALS['OBJ'][1042]['var']['value'] = true; $m->Check();
 $GLOBALS['OBJ'][1042]['var']['value'] = false; $m->Check();
@@ -3330,6 +3368,16 @@ check('Ungültige Farbe in der Adresse wird ignoriert (kein Einschleusen), Formu
 $_GET = ['bg' => 'ABC']; $pg3 = $mh->hook();
 check('Kurzform mit drei Stellen wird angenommen', strpos($pg3, 'background:#abc;') !== false);
 $mh->props['WebBackground'] = -1; $_GET = [];
+// Rückfall nach erkanntem Wechsel (live 25.12.2026: 13 → 100 → 0 %)
+$T1 = 1797000000;
+$dg = [['t' => $T1 - 1000, 'key' => 'z', 'name' => 'Z', 'type' => 'erkannt', 'note' => '', 'p0' => 13.0, 'p1' => 100.0]];
+check('Rückfall: Wert wieder unter 80 % binnen eines Tages erkannt', BWACHMeldung::diaryFallBack($dg, 'z', 12.0, $T1) === 0);
+check('Rückfall: über 80 % kein Rückfall', BWACHMeldung::diaryFallBack($dg, 'z', 80.0, $T1) === null && BWACHMeldung::diaryFallBack($dg, 'z', 79.0, $T1) === 0);
+check('Rückfall: nach einem Tag gilt der Wechsel', BWACHMeldung::diaryFallBack($dg, 'z', 12.0, $T1 - 1000 + 86400) === null && BWACHMeldung::diaryFallBack($dg, 'z', 12.0, $T1 - 1000 + 86399) === 0);
+check('Rückfall: anderes Gerät oder eingetragener Wechsel zählt nicht', BWACHMeldung::diaryFallBack($dg, 'q', 12.0, $T1) === null && BWACHMeldung::diaryFallBack([['type' => 'eingetragen'] + $dg[0]], 'z', 12.0, $T1) === null);
+check('Rückfall: nur der jüngste Eintrag des Geräts zählt', BWACHMeldung::diaryFallBack(array_merge($dg, [['t' => $T1 - 500, 'key' => 'z', 'name' => 'Z', 'type' => 'eingetragen', 'note' => '']]), 'z', 12.0, $T1) === null);
+$dg[0]['fell'] = 12.0;
+check('Rückfall: Eintrag wird fraglich mit Grund und zählt nicht mehr', strpos((string)BWACHMeldung::diaryDoubt($dg[0]), '12') !== false && BWACHMeldung::diaryClean($dg) === [] && BWACHMeldung::diaryFallBack($dg, 'z', 5.0, $T1) === null);
 // Tagebuch: fragliche Einträge
 $T0 = $GLOBALS['CLOCK'];
 $mh->SetValue('Diary', json_encode([

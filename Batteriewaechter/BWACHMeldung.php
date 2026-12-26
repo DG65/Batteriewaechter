@@ -77,6 +77,38 @@ final class BWACHMeldung
         return ['probs' => [], 'since' => $now, 'notified' => 0, 'cnt' => 0, 'esc' => false, 'gone' => 0, 'snooze' => 0];
     }
 
+    /** Befunde aus $probs, die $have nicht abdeckt; „leer“ deckt „schwach“ mit ab. */
+    public static function uncovered(array $probs, array $have): array
+    {
+        if (in_array(self::PROB_EMPTY, $have, true)) {
+            $have[] = self::PROB_LOW;
+        }
+        return array_values(array_diff($probs, $have));
+    }
+
+    /**
+     * Wiederholungssperre lesen: je Gerät Befund => Zeit der letzten Meldung, nur jünger als ein Tag.
+     * Übernimmt das alte Format (['t' => Zeit, 'probs' => [...]]).
+     */
+    public static function recentLoad(array $raw, int $now): array
+    {
+        $out = [];
+        foreach ($raw as $k => $r) {
+            if (!is_array($r)) {
+                continue;
+            }
+            if (isset($r['t'])) {
+                $r = array_fill_keys(array_values((array)($r['probs'] ?? [])), (int)$r['t']);
+            }
+            foreach ($r as $prob => $t) {
+                if (is_string($prob) && $now - (int)$t < self::REPEAT_BLOCK_SEC) {
+                    $out[(string)$k][$prob] = (int)$t;
+                }
+            }
+        }
+        return $out;
+    }
+
     /**
      * Entscheidet, was gemeldet wird.
      *
@@ -95,29 +127,28 @@ final class BWACHMeldung
         $quietNow   = (bool)($p['quiet'] ?? false);
         $ignoreQuiet = (bool)($p['ignoreQuiet'] ?? true);
         $confirmSec  = max(0, (int)($p['confirmSec'] ?? 0));
-        $recent      = [];
-        foreach ((array)($p['recent'] ?? []) as $k => $r) {
-            if (is_array($r) && $now - (int)($r['t'] ?? 0) < self::REPEAT_BLOCK_SEC) {
-                $recent[(string)$k] = ['t' => (int)$r['t'], 'probs' => array_values((array)($r['probs'] ?? []))];
-            }
-        }
+        $recent      = self::recentLoad((array)($p['recent'] ?? []), $now);
 
         foreach ($current as $key => $c) {
             $key  = (string)$key;
+            $known = isset($state[$key]);
             $s    = $state[$key] ?? self::newState($now);
             $probs = array_values($c['probs']);
             sort($probs);
-            $isNew = count(array_diff($probs, $s['probs'])) > 0;
+            // Verschlechterung: ein Befund, den der bisherige nicht abdeckt („leer“ deckt „schwach“)
+            $isNew = count(self::uncovered($probs, $s['probs'])) > 0;
             // Ein Befund, der verschwunden war und vor der ersten Meldung zurückkehrt, beginnt von vorn
             if ((int)$s['gone'] > 0 && (int)$s['notified'] === 0) {
                 $s['since'] = $now;
             }
             $s['gone'] = 0;
             if ($isNew) {
-                // Ein neuer Befund (z. B. von „schwach“ auf „leer“) ist eine neue Meldung.
+                // Neuer oder schlimmerer Befund (z. B. von „schwach“ auf „leer“) ist eine neue Meldung.
+                // Befundbeginn und Eskalation bleiben, solange das Gerät durchgehend einen Befund hat.
                 $s['notified'] = 0;
-                $s['esc']      = false;
-                $s['since']    = $now;
+                if (!$known) {
+                    $s['since'] = $now;
+                }
             }
             $s['probs'] = $probs;
 
@@ -126,14 +157,17 @@ final class BWACHMeldung
                 if ($s['notified'] === 0) {
                     // Einzelne Ausreißer: Der Befund muss so lange anliegen; kritische Geräte melden sofort
                     if (!empty($c['critical']) || $now - (int)$s['since'] >= $confirmSec) {
-                        $r = $recent[$key] ?? null;
-                        if ($r !== null && !array_diff($probs, $r['probs'])) {
-                            // Dieselbe Meldung ging vor weniger als einem Tag schon raus (Befund war kurz weg): nicht wiederholen
-                            $s['notified'] = (int)$r['t'];
+                        $r = $recent[$key] ?? [];
+                        if (!self::uncovered($probs, array_keys($r))) {
+                            // Diese Befunde gingen vor weniger als einem Tag schon raus (Befund war kurz weg oder wechselte): nicht wiederholen
+                            $s['notified'] = max($r);
                         } else {
                             $events['neu'][] = $key;
                             $s['notified'] = $now;
-                            $recent[$key] = ['t' => $now, 'probs' => $probs];
+                            foreach ($probs as $pr) {
+                                $r[$pr] = $now;
+                            }
+                            $recent[$key] = $r;
                         }
                         $s['cnt'] = 1;
                     }
@@ -224,11 +258,40 @@ final class BWACHMeldung
         if (($e['type'] ?? '') !== 'erkannt') {
             return null;
         }
+        if (isset($e['fell'])) {
+            return BWACHText::t('fell back to %s %% afterwards', BWACHLogik::num((float)$e['fell']));
+        }
         $to = self::diaryPercents($e)[1];
         if ($to === null || $to >= self::REPLACE_MIN_PERCENT) {
             return null;
         }
         return BWACHText::t('only up to %s %%, probably the battery recovering', BWACHLogik::num($to));
+    }
+
+    /** So lange nach einem erkannten Wechsel gilt ein Rückfall unter die Grenze als Zeichen, dass es keiner war. */
+    public const FALLBACK_SEC = 86400;
+
+    /**
+     * Rückfall nach erkanntem Wechsel: Index des jüngsten erkannten Eintrags des Geräts, der vor weniger als
+     * FALLBACK_SEC entstand und dessen Wert jetzt wieder unter REPLACE_MIN_PERCENT liegt; sonst null.
+     */
+    public static function diaryFallBack(array $diary, string $key, ?float $p, int $now): ?int
+    {
+        if ($p === null || $p >= self::REPLACE_MIN_PERCENT) {
+            return null;
+        }
+        for ($i = count($diary) - 1; $i >= 0; $i--) {
+            $e = $diary[$i];
+            if ((string)($e['key'] ?? '') !== $key) {
+                continue;
+            }
+            if (($e['type'] ?? '') === 'erkannt' && !isset($e['fell']) && $now - (int)$e['t'] < self::FALLBACK_SEC
+                && self::diaryDoubt($e) === null) {
+                return $i;
+            }
+            return null;
+        }
+        return null;
     }
 
     /** Tagebuch ohne fragliche Einträge — für Lebensdauer, Statistik und Prognose. */

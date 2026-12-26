@@ -93,6 +93,7 @@
     "Password for the web page (required)": "Passwort für die Webseite (Pflicht)",
     "Address: http://<Symcon>:3777%s — the page is registered with the WebHook control of Symcon when switched on and removed when switched off. Without a password it stays locked.": "Adresse: http://<Symcon>:3777%s – die Seite wird beim Einschalten im WebHook-Control von Symcon eingetragen und beim Ausschalten wieder entfernt. Ohne Passwort bleibt sie gesperrt.",
     "only up to %s %%, probably the battery recovering": "nur auf %s %%, vermutlich Erholung",
+    "fell back to %s %% afterwards": "fiel danach wieder auf %s %%",
     "⛔ Only questionable detected entries can be removed.": "⛔ Entfernen geht nur bei fraglichen erkannten Einträgen.",
     "🗑️ Log entry for \"%s\" removed.": "🗑️ Tagebucheintrag für „%s“ entfernt.",
     "⛔ Log entry not found.": "⛔ Tagebucheintrag nicht gefunden.",

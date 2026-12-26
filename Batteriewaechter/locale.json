@@ -590,6 +590,7 @@
             "entered by hand": "von Hand eingetragen",
             "event sensor": "Ereignismelder",
             "excluded": "ausgenommen",
+            "fell back to %s %% afterwards": "fiel danach wieder auf %s %%",
             "flag": "Flag",
             "good": "gut",
             "high confidence": "hohe Sicherheit",

@@ -1717,9 +1717,23 @@ class Batteriewaechter extends IPSModule
                 }
                 unset($fc[$key]);
                 $fcChanged = true;
+                // Meldezustand mitschreiben: fällt der Wert gleich wieder ab, kommt er zurück
+                if (isset($state[$key])) {
+                    $entry['st'] = $state[$key];
+                }
                 $diary = BWACHMeldung::diaryAdd($diary, $entry);
-                // Der alte Befund ist erledigt; ein neuer Befund wäre eine neue Meldung
-                unset($state[$key]);
+                if (end($diary) === $entry) {
+                    // Der alte Befund ist erledigt; ein neuer Befund wäre eine neue Meldung
+                    unset($state[$key]);
+                }
+                $changed = true;
+            } elseif (($fi = BWACHMeldung::diaryFallBack($diary, (string)$key, $cur['p'] !== null ? (float)$cur['p'] : null, $now)) !== null) {
+                // Wert fiel kurz nach dem erkannten Wechsel wieder ab: kein Wechsel, Eintrag fraglich, Meldezustand zurück
+                $diary[$fi]['fell'] = (float)$cur['p'];
+                if (isset($diary[$fi]['st']) && !isset($state[$key])) {
+                    $state[$key] = $diary[$fi]['st'];
+                }
+                unset($diary[$fi]['st']);
                 $changed = true;
             }
             if ($prev === null || $prev['p'] !== $cur['p'] || $prev['f'] !== $cur['f']) {

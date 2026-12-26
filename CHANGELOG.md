@@ -3,6 +3,13 @@
 Alle nennenswerten Änderungen an diesem Modul werden hier dokumentiert.
 Format angelehnt an [Keep a Changelog](https://keepachangelog.com/de/1.0.0/).
 
+## [0.22.3] - 2026-12-26
+
+### Fixed
+- **Batteriemeldung im Wechsel „leer“ / „schwach“ mehrmals am Tag** (live gesehen an einem Matter-Thermostat mit fast leerer Batterie, dessen Wert zwischen 0, 11 und 100 % springt): Die Wiederholungssperre merkte sich nur die letzte Meldung eines Geräts. Jetzt merkt sie sich jeden Befund mit eigener Zeit, und „leer“ deckt „schwach“ mit ab. Wurde „leer“ in den letzten 24 Stunden gemeldet, löst „schwach“ keine Meldung aus; von „schwach“ auf „leer“ wird beim ersten Mal weiter sofort gemeldet. Der bisherige Sperrstand wird übernommen.
+- **Eskalation kam bei wechselnden Befunden nie:** Befundbeginn und Eskalation beginnen nicht mehr bei jedem Wechsel von vorn, solange das Gerät durchgehend einen Befund hat.
+- **Falsche Batteriewechsel im Tagebuch:** Fällt der Wert innerhalb von 24 Stunden nach einem erkannten Wechsel wieder unter 80 %, ist der Eintrag fraglich (⚠️ „fiel danach wieder auf 4 %“), zählt nicht mehr und lässt sich mit ✕ entfernen; der Meldezustand des Geräts kommt zurück. Ein zweiter Sprung binnen 3 Tagen löscht den Meldezustand nicht mehr.
+
 ## [0.22.2] - 2026-12-18
 
 ### Changed

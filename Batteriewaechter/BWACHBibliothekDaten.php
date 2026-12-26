@@ -12,7 +12,7 @@ declare(strict_types=1);
  */
 final class BWACHBibliothekDaten
 {
-    public const STAND = '2026-12-18';
+    public const STAND = '2026-12-26';
 
     public const KEYS = [
         'i:000zd081220' => 'cr2032*1',
@@ -406,6 +406,7 @@ final class BWACHBibliothekDaten
         'm:amvfritzbox|fritzdect302' => 'aa_alkali*3',
         'm:amvfritzbox|fritzdect350' => 'aaa_alkali*2',
         'm:amvfritzbox|fritzdect440' => 'aaa_alkali*2',
+        'm:aqara|18437' => 'aa_alkali*2',
         'm:aqara|8195' => 'cr2450*1',
         'm:aqara|8196' => 'cr2450*2',
         'm:aqara|aqaraclimatesensorw100' => 'cr2450*2',
@@ -1816,6 +1817,7 @@ final class BWACHBibliothekDaten
         'm:springswindowfashions|mcz1' => 'aaa_alkali*2',
         'm:sunricher|4in1sensor' => 'aa_alkali*2',
         'm:sunricher|hksensor4in1a' => 'aa_alkali*2',
+        'm:sunricher|zg2833k4eu06' => 'cr2450*1',
         'm:surepetcare|catflap' => 'aa_alkali*4',
         'm:switchbot|bot' => 'cr2*1',
         'm:switchbot|leakdetector' => 'aaa_alkali*2',
@@ -1842,8 +1844,10 @@ final class BWACHBibliothekDaten
         'm:switchbot|wothpc' => 'aa_alkali*2',
         'm:sylvania|contactsensora' => 'cr2*1',
         'm:sylvania|smartcontactandtemperaturesensor74388' => 'cr2*1',
+        'm:tadogmbh|6' => 'aaa_alkali*3',
         'm:tadogmbh|ru04' => 'aaa_alkali*3',
         'm:tadogmbh|smartthermostatx' => 'aaa_alkali*3',
+        'm:tadogmbh|wirelesstemperaturesensorx' => 'aaa_alkali*3',
         'm:tado|ru01' => 'aaa_alkali*3',
         'm:tado|ru02' => 'aaa_alkali*3',
         'm:tado|smartradiatorthermostat' => 'aa_alkali*2',
